@@ -113,7 +113,10 @@ button{font:inherit;color:inherit;cursor:pointer}
     <div class="f full"><label for="sMix">Language mix: <span id="mixLab"></span></label><input id="sMix" type="range" min="0" max="100" step="5"></div>
     <div class="f full"><label for="sSpeed">Talking speed: <span id="spdLab"></span></label><input id="sSpeed" type="range" min="0.85" max="1.35" step="0.05"></div>
     <div class="f full"><label>Swearing at big moments</label><div class="seg" id="sSwear"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+    <div class="f full"><label>Recorded cox voice (James and Davide)</label><div class="seg" id="sRec"><button data-v="1">On</button><button data-v="0">Phone voice</button></div></div>
+    <div class="f full"><label>Cox box sound (like a boat speaker)</label><div class="seg" id="sBox"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
   </div>
+  <p class="note" id="vStat" style="margin-top:10px"></p>
   <div class="row"><button class="btn" id="testV">Test the voice</button></div>
   <p class="note" style="margin-top:14px">On iPhone, the best free voices are in Settings › Accessibility › Spoken Content › Voices. Download an enhanced English voice (e.g. Daniel or Arthur) and Italian (Luca or Alice), then pick them here.</p>
 </section>
@@ -176,7 +179,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 {
 const $=s=>document.querySelector(s);
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const settings=Object.assign({name:'Two',en:'',it:'',speed:1.05,mix:40,swear:true,pb:0,rr:0},store.get('cox.settings',{}));
+const settings=Object.assign({name:'Two',en:'',it:'',speed:1.05,mix:40,swear:true,pb:0,rr:0,rec:true,coxbox:false},store.get('cox.settings',{}));
 const saveSettings=()=>store.set('cox.settings',settings);
 
 /* ---------- workouts ---------- */
@@ -263,19 +266,68 @@ function voiceFor(l){
   return list.find(v=>/en-gb|it-it/i.test(v.lang))||list[0]||null;
 }
 function renderSettings(){
-  $('#sName').value=settings.name;$('#sPb').value=settings.pb?fmt1(settings.pb):'';$('#sRr').value=settings.rr||'';$('#sMix').value=settings.mix;$('#sSpeed').value=settings.speed;segSet($('#sSwear'),settings.swear?1:0);
+  $('#sName').value=settings.name;$('#sPb').value=settings.pb?fmt1(settings.pb):'';$('#sRr').value=settings.rr||'';$('#sMix').value=settings.mix;$('#sSpeed').value=settings.speed;segSet($('#sSwear'),settings.swear?1:0);segSet($('#sRec'),settings.rec?1:0);segSet($('#sBox'),settings.coxbox?1:0);$('#vStat').textContent=VP.ok?'Recorded voice loaded ('+Object.keys(VP.idx.clips).length+' clips). If you change your name from "Two", some lines fall back to the phone voice.':'Recorded voice not found here, using the phone voice.';
   $('#mixLab').textContent=settings.mix<20?'mostly English':settings.mix>70?'mostly Italian':settings.mix+'% Italian';
   $('#spdLab').textContent=settings.speed.toFixed(2)+'×';
 }
 $('#openSet').addEventListener('click',()=>{loadVoices();renderSettings();show('settings')});
 $('#settings').addEventListener('input',()=>{settings.name=$('#sName').value.trim()||'Two';{const pb=parseSplit($('#sPb').value);settings.pb=pb>300&&pb<720?pb:0;const rr=parseInt($('#sRr').value);settings.rr=rr>=24&&rr<=44?rr:0}settings.mix=+$('#sMix').value;settings.speed=+$('#sSpeed').value;settings.en=$('#sEn').value;settings.it=$('#sIt').value;saveSettings();renderSettings();renderHome()});
 $('#sSwear').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;settings.swear=b.dataset.v==='1';saveSettings();renderSettings()});
-$('#testV').addEventListener('click',()=>speak(fill('Sit up, '+settings.name+'. Legs now, ~spingi! Dai, dai, dai!~ Ten for you in two.',{}),2,true));
+$('#sRec').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;settings.rec=b.dataset.v==='1';saveSettings();renderSettings()});
+$('#sBox').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;settings.coxbox=b.dataset.v==='1';saveSettings();route();renderSettings()});
+$('#testV').addEventListener('click',()=>{unlockAudio();speak(fill('Sit up, '+settings.name+'. Legs now, ~spingi! Dai, dai, dai!~ Ten for you in two.',{}),2,true)});
 
-/* ---------- speech ---------- */
+/* ---------- speech: recorded clips (James EN, Davide IT), phone voice as fallback ---------- */
+const VP={ok:false,idx:null,buf:null,cache:new Map(),ctx:null,out:null,end:0,srcs:[],gen:0,pending:0,q:Promise.resolve()};
+const ONES=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'],TENS=['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+const w2=n=>n<20?ONES[n]:TENS[Math.floor(n/10)]+(n%10?'-'+ONES[n%10]:'');
+function numWords(n){if(n<100)return w2(n);if(n%100===0)return n<1000?ONES[n/100]+' hundred':n%1000===0?w2(n/1000)+' thousand':w2(n/100)+' hundred';const h=Math.floor(n/100),r=n%100;return w2(h)+' '+(r<10?'oh '+ONES[r]:w2(r))}
+function splitWords(s){const m=Math.floor(s/60),x=s%60;return ONES[m]+' '+(x===0?'flat':x<10?'oh '+ONES[x]:w2(x))}
+function clipify(text){
+  const out=[];
+  text.split('~').forEach((seg,i)=>{const lang=i%2?'it':'en';if(!/[\p{L}\p{N}]/u.test(seg))return;
+    for(const s0 of seg.split(/(?<=[.!?…])\s+/)){
+      const parts=s0.split(/(\b\d+ (?:oh \d+|flat|\d+)\b|\b\d+\b)/);let any=false;
+      parts.forEach((p,j)=>{p=p.trim();if(!p)return;
+        if(j%2){const t=p.split(' ');if(t.length>1)out.push({k:'S'+(+t[0]*60+(t[1]==='flat'?0:+t[t.length-1]))});else out.push({k:'N'+(+p)});any=true}
+        else if(/[\p{L}\p{N}]/u.test(p)){out.push({k:lang+':'+p,lang,say:p});any=true}});
+      if(any)out[out.length-1].end=true}});
+  return out;
+}
+function actx(){
+  if(!VP.ctx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;const c=VP.ctx=new C();
+    VP.out=c.createGain();const hp=c.createBiquadFilter();hp.type='highpass';hp.frequency.value=300;const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3600;
+    const cp=c.createDynamicsCompressor();cp.threshold.value=-22;cp.ratio.value=8;cp.attack.value=.003;cp.release.value=.08;const mk=c.createGain();mk.gain.value=1.9;
+    hp.connect(lp);lp.connect(cp);cp.connect(mk);mk.connect(c.destination);VP.box=hp;route()}
+  return VP.ctx;
+}
+function route(){if(!VP.out)return;try{VP.out.disconnect()}catch(e){}VP.out.connect(settings.coxbox?VP.box:VP.ctx.destination)}
+let silentEl=null;
+function unlockAudio(){const c=actx();if(c&&c.state!=='running')c.resume();
+  try{if(!silentEl&&VP.silent){silentEl=new Audio(VP.silent);silentEl.loop=true;silentEl.volume=0.01}if(silentEl)silentEl.play().catch(()=>{})}catch(e){}}
+function clipBuf(k){if(VP.cache.has(k))return VP.cache.get(k);const e=VP.idx.clips[k];
+  const p=actx().decodeAudioData(VP.buf.slice(e[0],e[0]+e[1]));VP.cache.set(k,p);
+  if(VP.cache.size>260){const first=VP.cache.keys().next().value;VP.cache.delete(first)}return p}
+const hasClips=cl=>VP.ok&&settings.rec&&cl.length>0&&cl.every(c=>VP.idx.clips[c.k]);
+function clipDur(text){const cl=clipify(text);if(!hasClips(cl))return null;return cl.reduce((a,c)=>a+VP.idx.clips[c.k][2]+(c.end?.18:.04),0)}
+function playClips(cl,interrupt,at){
+  const ctx=actx();if(interrupt){VP.gen++;for(const s of VP.srcs)try{s.stop()}catch(e){}VP.srcs=[];VP.end=0}
+  const gen=VP.gen;VP.pending++;
+  VP.q=VP.q.then(async()=>{try{const bufs=await Promise.all(cl.map(c=>clipBuf(c.k)));if(gen!==VP.gen)return;
+    let t=Math.max(ctx.currentTime+.02,VP.end,at||0);
+    bufs.forEach((b,i)=>{const s=ctx.createBufferSource();s.buffer=b;s.connect(VP.out);s.start(t);VP.srcs.push(s);s.onended=()=>{VP.srcs=VP.srcs.filter(x=>x!==s)};t+=b.duration+(cl[i].end?.18:.04)});
+    VP.end=t}catch(e){console.warn('clip',e)}finally{VP.pending--}});
+}
+async function loadVoice(){try{const [j,b]=await Promise.all([fetch('voice.json').then(r=>r.ok?r.json():null),fetch('voice.mp3').then(r=>r.ok?r.arrayBuffer():null)]);
+  if(j&&b&&j.clips){VP.idx=j;VP.buf=b;VP.ok=true;const sl=j.clips['SILENCE'];if(sl){VP.silent=URL.createObjectURL(new Blob([b.slice(sl[0],sl[0]+sl[1])],{type:'audio/mpeg'}))}}}catch(e){}}
 let curPri=0,live=[];
-const speaking=()=>{const n=performance.now();live=live.filter(x=>n-x.at<25000);return live.length>0||('speechSynthesis' in window&&speechSynthesis.speaking)};
-function speak(text,pri,interrupt){
+const speaking=()=>{const n=performance.now();live=live.filter(x=>n-x.at<25000);return live.length>0||VP.pending>0||(VP.ctx&&VP.end>VP.ctx.currentTime)||('speechSynthesis' in window&&speechSynthesis.speaking)};
+const missing=new Set();
+function speak(text,pri,interrupt,at){
+  const cl=clipify(text);
+  if(hasClips(cl)){if(interrupt&&'speechSynthesis' in window)speechSynthesis.cancel();playClips(cl,interrupt,at);curPri=pri;caption(text);return}
+  if(VP.ok&&settings.rec)cl.forEach(c=>{if(!VP.idx.clips[c.k])missing.add(c.k)});
+  if(interrupt&&VP.ctx){VP.gen++;for(const s of VP.srcs)try{s.stop()}catch(e){}VP.srcs=[];VP.end=0}
   if(!('speechSynthesis' in window))return caption(text);
   if(interrupt){speechSynthesis.cancel();live=[]}
   const parts=[];
@@ -316,11 +368,11 @@ focus10:['|Focus ten in two. Posture.','|~Dieci tecnici in due.~ Legs connected.
 p10end:['|Good. Hold that pressure.','|~Bene!~ Keep it right there.','|That is the split we want. Stay on it.','|Ten done. Now do not drop off.','f|See, you had that in you. Keep going.'],
 settle:['|Settle in two.','|Settle in two, {name}.','|Lengthen in two.'],
 half:['|Halfway! ~Metà!~ Hold it.','|{rem} to go. We are halfway, {name}.','e|Halfway. The back half is where you show who you are.','|~Siamo a metà.~ Same again, {name}.'],
-rem:['|{rem} to go.','|~Mancano {rem}.~','|{rem} left, {name}.'],
+rem:['|{rem} to go.','|{rem} to go, {name}. ~Dai.~','|{rem} left, {name}.'],
 b500:['|Five hundred to go! Start the build, ~su!~','|~Ultimi cinquecento!~ Lift it now, {name}.','|500 left. Bring it up, ~spingi!~'],
 b250:['|Two fifty! Up two in two!','|~Duecentocinquanta!~ Up two, in two!','|250 to go. Rate up in two!'],
 b100:['|One hundred! ~Tutto!~ Everything!','|Last hundred, {name}! Empty it!','es|Hundred! Fucking everything, {name}!'],
-min:['|{mins} minutes to go.','|~Mancano {mins} minuti.~','|{mins} minutes left, {name}.'],
+min:['|{mins} minutes to go.','|{mins} minutes to go. ~Forza.~','|{mins} minutes left, {name}.'],
 m1:['|One minute! Lift it now!','|~Ultimo minuto!~ Bring it up!'],
 s30:['|Thirty seconds! ~Tutto!~','|Thirty seconds, {name}! Everything!'],
 last10:['|Last ten!','|~Ultimi dieci!~'],
@@ -370,7 +422,7 @@ progM:["|{done} metres done, {left} to go. That's {pct} percent in the bank. Kee
  "|We're at {done}. {left} left. That's just {fives} five hundreds, and you know how to row a five hundred.",
  "|~Allora,~ {done} done. Every stroke now is about ten metres, so {left} is nothing, we count it down together.",
  "|{pct} percent through, {name}. The rest is just doing exactly what you've already done.",
- "|{left} metres left. ~Mancano~ {left}. Hold {split} and it's done in no time."],
+ "|{left} metres left. Hold {split} and it's done in no time."],
 progS:["|{minsDone} minutes done, {minsLeft} to go. Same split, minute after minute.",
  "|We're {pct} percent through, {name}. ~Bene.~ Same rhythm, same pressure.",
  "|{minsLeft} minutes left. That's nothing. You've done harder warm ups."],
@@ -424,7 +476,7 @@ function peek(cat){
   return POOL[cat][i];
 }
 function pick(cat){const l=peek(cat);session.used.add(l.k);return l.text}
-const sayNum=s=>{s=Math.round(s);const m=Math.floor(s/60),x=s%60;return m+' '+(x<10?'oh '+x:x)};
+const sayNum=s=>{s=Math.round(s);const m=Math.floor(s/60),x=s%60;return m+' '+(x===0?'flat':x<10?'oh '+x:x)};
 function fill(t,v){return t.replace(/\{(\w+)\}/g,(_,k)=>k==='name'?settings.name:(v[k]??''))}
 
 /* ---------- plan builder ---------- */
@@ -435,9 +487,9 @@ function buildPlan(w){
   session={mood,used:new Set(),talk:rnd(.8,1.25)};
   const ev=[],res=[],D=pieceDur(w),pieces=[],steady=w.style==='steady';
   const vars={split:sayNum(w.split),rate:w.rate,N:w.count};
-  const est=t=>t.replace(/~/g,'').split(/\s+/).length*.5/settings.speed+(t.split('~').length-1)*.3+.7;
+  const est=t=>{const d=clipDur(t);return d!=null?d+.3:t.replace(/~/g,'').split(/\s+/).length*.5/settings.speed+(t.split('~').length-1)*.3+.7};
   const free=(t,d)=>res.every(([a,b])=>t+d+1.2<a||t>b+1.2);
-  const add=(t,pri,text,v)=>{const s=fill(text,Object.assign({},vars,v||{}));ev.push({t,pri,text:s});res.push([t,t+est(s)]);return s};
+  const add=(t,pri,text,v,st)=>{const s=fill(text,Object.assign({},vars,v||{}));ev.push({t,pri,text:s,st:st?1:0});res.push([t,t+est(s)]);return s};
   const cat=(t,pri,c,v)=>add(t,pri,pick(c),v);
   const nums=()=>Math.random()<settings.mix/100?IT_N.map(n=>'~'+n+'~'):EN_N;
   const P=r=>60/r;
@@ -452,11 +504,11 @@ function buildPlan(w){
     const at=x=>go+x;let settleT;
     if(!steady){
       const P0=P(w.startRate),seq=Math.random()<settings.mix/100?['~Mezza!~','~Mezza!~','~Tre quarti!~','~Piena!~','~Piena!~']:['Half!','Half!','Three quarter!','Full!','Full!'];
-      seq.forEach((s,k)=>add(at((k+1)*P0),3,s));
+      seq.forEach((s,k)=>add(at((k+1)*P0),3,s,null,1));
       let after=6*P0;
-      if(D>=70){const n=nums();add(at(6*P0),3,Math.random()<.5?'High ten! ~Spingi!~':'Stay up, high ten!');for(let k=1;k<=10;k++)add(at((6+k)*P0),3,n[k-1]+(k===10?'!':''));after=17*P0}
+      if(D>=70){const n=nums();add(at(6*P0),3,Math.random()<.5?'High ten! ~Spingi!~':'Stay up, high ten!');for(let k=1;k<=10;k++)add(at((6+k)*P0),3,n[k-1]+(k===10?'!':''),null,1);after=17*P0}
       settleT=Math.min(Math.max(Math.min(D*.12,55),after+2,16),D*.3);session.settleAt=settleT;
-      const Pm=P(w.rate+2);cat(at(settleT),3,'settle');add(at(settleT+Pm),3,'one…');add(at(settleT+2*Pm),3,Math.random()<.5?'two, lengthen!':'two, ~lunghi!~');
+      const Pm=P(w.rate+2);cat(at(settleT),3,'settle');add(at(settleT+Pm),3,'one…',null,1);add(at(settleT+2*Pm),3,Math.random()<.5?'two, lengthen!':'two, ~lunghi!~',null,1);
       cat(at(settleT+2*Pm+3.5),1,'settled');
     }else{settleT=4;add(at(4),2,'Build into it. Firm pressure, rate {rate}.');cat(at(18),1,'settled')}
     const marks=[];const minT=settleT+12;
@@ -473,9 +525,9 @@ function buildPlan(w){
     for(const [t,c,v] of marks){
       if(c==='half'&&w.unit==='s'){add(at(t),2,Math.random()<.5?'Halfway! ~Metà!~ Hold it.':'Halfway, {name}. Same again.');continue}
       cat(at(t),2,c,v);
-      if(c==='b250'||c==='m1'){const Pf=P(w.finishRate);add(at(t+2.2+Pf),3,'one…');add(at(t+2.2+2*Pf),3,Math.random()<.5?'two, UP!':'two, ~SU!~')}
+      if(c==='b250'||c==='m1'){const Pf=P(w.finishRate);add(at(t+2.2+Pf),3,'one…',null,1);add(at(t+2.2+2*Pf),3,Math.random()<.5?'two, UP!':'two, ~SU!~',null,1)}
     }
-    if(!steady){const Pf=P(w.finishRate);if(D>40){cat(at(D-10*Pf),3,'last10');const n=nums();for(let k=9;k>=1;k--)add(at(D-k*Pf),3,n[k-1])}}
+    if(!steady){const Pf=P(w.finishRate);if(D>40){cat(at(D-10*Pf),3,'last10');const n=nums();for(let k=9;k>=1;k--)add(at(D-k*Pf),3,n[k-1],null,1)}}
     // power tens
     const n10=steady?Math.floor(D/420):w.style==='race'?Math.max(1,Math.min(4,Math.round(D/150))):D>=240?2:D>=110?1:0;
     const Pr=P(w.rate);let placed=0;const p10s=[];
@@ -483,12 +535,12 @@ function buildPlan(w){
       const t=rnd(settleT+15,D*(steady?.85:.78)),span=13*Pr+3;
       if(!free(at(t),span)||p10s.some(x=>Math.abs(x-t)<Math.max(45,D/(n10+1)*.6)))continue;
       p10s.push(t);if(!steady&&Math.random()<.6&&free(at(t-22),5))cat(at(t-22),1,'preview');const n=nums();cat(at(t),2,steady?'focus10':'p10');
-      const base=2.4+Pr;for(let k=1;k<=10;k++)add(at(t+base+k*Pr),3,(k===1&&!steady?(Math.random()<.5?'GO! ':'~VIA!~ '):'')+n[k-1]);
+      const base=2.4+Pr;for(let k=1;k<=10;k++)add(at(t+base+k*Pr),3,(k===1&&!steady?(Math.random()<.5?'GO! ':'~VIA!~ '):'')+n[k-1],null,1);
       cat(at(t+base+10*Pr+1.6),2,'p10end');placed++;
     }
     // fillers: keep the cox talking, fit each line into the gap before the next fixed call
-    const prog=x=>{const done=Math.round(x/w.split*500/50)*50,left=Math.max(0,w.len-done);
-      return w.unit==='m'?{done,left,pct:Math.round(x/D*100),fives:Math.max(1,Math.round(left/500))}:{pct:Math.round(x/D*100),minsDone:Math.round(x/60),minsLeft:Math.max(1,Math.round((D-x)/60))}};
+    const prog=x=>{const done=Math.round(x/w.split*500/100)*100,left=Math.max(0,w.len-done);
+      return w.unit==='m'?{done,left,pct:Math.round(x/D*20)*5,fives:Math.max(1,Math.round(left/500))}:{pct:Math.round(x/D*20)*5,minsDone:Math.round(x/60),minsLeft:Math.max(1,Math.round((D-x)/60))}};
     const W8=(f,t)=>steady?{steady:28,banter:18,tech:24,ask:10,[w.unit==='m'?'progM':'progS']:PG(t),story:6,info:4}
       :f>.8?{final:100}
       :f<.3?{first:24,banter:20,tech:18,ask:10,[w.unit==='m'?'progM':'progS']:PG(t),story:10,info:6}
@@ -534,7 +586,7 @@ const now=()=>run?((run.paused?run.pauseAt:performance.now())-run.t0)/1000:0;
 async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(run&&document.visibilityState==='visible')wake()});
 $('#startBtn').addEventListener('click',()=>{
-  readForm();if(!voices.length)loadVoices();
+  readForm();unlockAudio();if(!voices.length)loadVoices();
   const plan=buildPlan(cur);plan.ev[0].done=true;run=Object.assign(plan,{t0:performance.now(),idx:1,paused:false,results:[],ghost:pm.on?ghostFor(cur):null,lv:pm.on?{state:'pre',i:0}:null});
   if('speechSynthesis' in window)speechSynthesis.cancel();
   speak(plan.ev[0].text,2,false);
@@ -548,12 +600,16 @@ function tick(){
   while(run.idx<run.ev.length&&run.ev[run.idx].done)run.idx++;
   for(let i=run.idx;i<run.ev.length&&run.ev[i].t<=t;i++){
     const e=run.ev[i];if(e.done)continue;const late=t-e.t,busy=curPri>0;
-    if(e.pri>=3){speak(e.text,3,busy&&curPri<3);e.done=true;continue}
+    if(e.pri>=3){let at=0;
+      if(e.st&&run.lv&&pm.on&&pm.rate>10&&pm.catchAt&&performance.now()-pm.catchAt<5000&&VP.ctx&&VP.ok&&settings.rec){
+        const per=60/pm.rate,sinceC=(performance.now()-pm.catchAt)/1000;let k=Math.ceil((sinceC+.08)/per);
+        let tc=VP.ctx.currentTime+(k*per-sinceC)-.08;if(run.lastSync&&tc<run.lastSync+per*.6)tc+=per;run.lastSync=tc;at=tc}
+      speak(e.text,3,busy&&curPri<3&&!at,at);e.done=true;continue}
     if(e.pri===2){if(busy&&late<6)continue;speak(e.text,2,busy&&curPri<2);e.done=true;continue}
     if(busy){if(late>4)e.done=true;continue}
     let tx=e.text;
-    if(run.lv&&run.lv.state==='piece'&&(e.cat==='progM'||e.cat==='progS')){const L=run.lv,w=run.w,done=Math.round(L.d/50)*50,left=Math.max(0,Math.round((w.len-L.d)/50)*50);
-      tx=fill(e.raw,{split:sayNum(w.split),rate:w.rate,done,left,pct:Math.round(L.x/run.D*100),fives:Math.max(1,Math.round(left/500)),minsDone:Math.round(L.e/60),minsLeft:Math.max(1,Math.round((run.D-L.e)/60))})}
+    if(run.lv&&run.lv.state==='piece'&&(e.cat==='progM'||e.cat==='progS')){const L=run.lv,w=run.w,done=Math.round(L.d/100)*100,left=Math.max(0,Math.round((w.len-L.d)/100)*100);
+      tx=fill(e.raw,{split:sayNum(w.split),rate:w.rate,done,left,pct:Math.round(L.x/run.D*20)*5,fives:Math.max(1,Math.round(left/500)),minsDone:Math.round(L.e/60),minsLeft:Math.max(1,Math.round((run.D-L.e)/60))})}
     speak(tx,1,false);e.done=true;
   }
   if(run.lv&&run.lv.state==='piece'&&curPri===0)react(run.lv);
@@ -618,7 +674,7 @@ const UU=n=>'ce06'+n+'-43e5-11e4-916c-0800200c9a66';
 const pm={on:false,t:0,el:0,dist:0,wstate:0,rstate:0,sstate:0,rate:0,pace:0,hr:0,driveLen:0,driveTime:0,recTime:0,peak:0,strokes:0,strokeSeq:0};
 const u24=(d,o)=>d.getUint8(o)|(d.getUint8(o+1)<<8)|(d.getUint8(o+2)<<16);
 const u16=(d,o)=>d.getUint16(o,true);
-function onGen(d){if(d.byteLength<11)return;pm.el=u24(d,0)/100;pm.dist=u24(d,3)/10;pm.wstate=d.getUint8(8);pm.rstate=d.getUint8(9);pm.sstate=d.getUint8(10);pm.t=performance.now()}
+function onGen(d){if(d.byteLength<11)return;pm.el=u24(d,0)/100;pm.dist=u24(d,3)/10;pm.wstate=d.getUint8(8);pm.rstate=d.getUint8(9);const ss=d.getUint8(10);if(ss===2&&pm.sstate!==2)pm.catchAt=performance.now()-60;pm.sstate=ss;pm.t=performance.now()}
 function onAdd(d){if(d.byteLength<11)return;pm.rate=d.getUint8(5);const hr=d.getUint8(6);pm.hr=hr===255?0:hr;pm.pace=u16(d,7)/100;pm.t=performance.now()}
 function onStroke(d){if(d.byteLength<20)return;pm.driveLen=d.getUint8(6)/100;pm.driveTime=d.getUint8(7)/100;pm.recTime=u16(d,8)/100;pm.peak=u16(d,12)/10;pm.strokes=u16(d,18);pm.strokeSeq++;
   if(run&&run.lv&&run.lv.state==='piece')run.lv.strokes.push({x:run.lv.x,len:pm.driveLen,dt:pm.driveTime,rt:pm.recTime})}
@@ -630,7 +686,7 @@ async function connectPM5(){
     const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'PM5'}],optionalServices:[UU('0030'),UU('0010'),UU('0020')]});
     dev.addEventListener('gattserverdisconnected',()=>{pm.on=false;pmStatus('PM5 disconnected. Tap to reconnect. The cox will carry on in timed mode.',false)});
     const gatt=await dev.gatt.connect(),svc=await gatt.getPrimaryService(UU('0030'));
-    try{const c=await svc.getCharacteristic(UU('0034'));await c.writeValue(new Uint8Array([2]))}catch(e){}
+    try{const c=await svc.getCharacteristic(UU('0034'));await c.writeValue(new Uint8Array([3]))}catch(e){}
     for(const [id,fn] of [['0031',onGen],['0032',onAdd],['0035',onStroke]]){
       const c=await svc.getCharacteristic(UU(id));c.addEventListener('characteristicvaluechanged',e=>fn(e.target.value));await c.startNotifications()}
     pm.on=true;pm.t=performance.now();pmStatus((dev.name||'PM5')+' connected. Live mode: the cox reads your real numbers.',true);
@@ -654,7 +710,7 @@ wait:["|Come on {name}, first stroke! I'm waiting.","|~Dai,~ take the first stro
 });
 for(const k of ['slow','hot','rateHi','rateLo','shortDrive','rush','onPace','fastGood','ghostUp','ghostDown','wait'])POOL[k]=LIB[k].map((s,i)=>{const p=s.indexOf('|');const t=s.slice(p+1);const n=t.split('~').length;
   return{k:k+i,tags:s.slice(0,p),text:t,lang:n===1?'en':(n===3&&t.trim().startsWith('~')&&t.trim().endsWith('~'))?'it':'mix'}});
-const secs=x=>{x=Math.round(Math.abs(x));return x+(x===1?' second':' seconds')};
+const secs=x=>{x=Math.min(60,Math.round(Math.abs(x)));return x+(x===1?' second':' seconds')};
 
 /* ---------- log, ghost ---------- */
 let log=store.get('cox.log',[]);
@@ -722,13 +778,13 @@ function finishPiece(){
 }
 function insertEv(e){const a=run.ev;let i=a.length;while(i>0&&a[i-1].t>e.t)i--;a.splice(i,0,e);if(i<run.idx)run.idx=i}
 function pieceLine(r,i){
-  const w=run.w,d=r.pace-w.split,n=w.count>1?'Piece '+(i+1)+': ':'';
+  const w=run.w,d=r.pace-w.split,n=w.count>1?'Piece '+(i+1)+'. ':'';
   const sp=r.splits.length>1?r.splits:null;
   let fade='';if(sp&&sp.length>=3){const mx=Math.max(...sp),mn=Math.min(...sp),hf=sp.length>>1,a1=sp.slice(0,hf).reduce((a,b)=>a+b,0)/hf,a2=sp.slice(hf).reduce((a,b)=>a+b,0)/(sp.length-hf);
     fade=mx-mn<=2?' Super consistent, all within two seconds.':a2<a1-1?' Negative split, faster in the second half. ~Perfetto.~':a2>a1+1.5?' The second half was '+secs(a2-a1)+' slower than the first. Hold more back early.':' Splits ranged '+secs(mx-mn)+', work on keeping them tighter.'}
   const g=run.ghost&&run.ghost.pieces[i];let gl='';
   if(g){const dd=w.unit==='m'?g.time-r.time:(r.dist-g.dist);gl=dd>0.4?(w.unit==='m'?' That\'s '+secs(dd)+' faster than your best!':' That\'s '+Math.round(dd)+' metres more than your best!'):''}
-  return n+'average '+sayNum(r.pace)+(r.rate?', rate '+Math.round(r.rate):'')+'. '+(Math.abs(d)<1?'Right on target.':d<0?secs(d)+' under target. ~Bravo!~':secs(d)+' off target.')+fade+gl;
+  return n+'Average '+sayNum(r.pace)+(r.rate?', rate '+Math.round(r.rate):'')+'. '+(Math.abs(d)<1?'Right on target.':d<0?secs(d)+' under target. ~Bravo!~':secs(d)+' off target.')+fade+gl;
 }
 function debriefLine(){
   const w=run.w,R=run.results;if(!R.length)return'';
@@ -746,7 +802,7 @@ function react(L){
   const w=run.w,nowp=performance.now();if(!pm.on||nowp-pm.t>3000||L.x<Math.min(run.settleAt+12,run.D*.3))return;
   const f=L.x/run.D;
   // ghost
-  if(run.ghost&&nowp-L.lastGhost>50000&&f<.97){const gd=ghostDist(run.ghost,L.i,L.e);if(gd!=null){const gm=Math.round(L.d-gd);if(Math.abs(gm)>=3){L.lastGhost=nowp;L.lastReact=nowp;return speak(fill(pick(gm>0?'ghostUp':'ghostDown'),{gm:Math.abs(gm)}),2,false)}}}
+  if(run.ghost&&nowp-L.lastGhost>50000&&f<.97){const gd=ghostDist(run.ghost,L.i,L.e);if(gd!=null){const gm=Math.round(L.d-gd);if(Math.abs(gm)>=3){L.lastGhost=nowp;L.lastReact=nowp;let a=Math.min(100,Math.abs(gm));if(a>20)a=Math.round(a/5)*5;return speak(fill(pick(gm>0?'ghostUp':'ghostDown'),{gm:a}),2,false)}}}
   if(nowp-L.lastReact<(f>.8?12000:18000))return;
   const v={pace:sayNum(pm.pace),split:sayNum(w.split),rate:w.style==='steady'?w.rate:f>.85?w.finishRate:w.rate,r:pm.rate},d=pm.pace-w.split;v.diff=secs(d);
   let c=null;
@@ -792,7 +848,7 @@ function drawBoat(){
 const ro=new ResizeObserver(drawBoat);ro.observe(boat);
 
 if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
-renderHome();renderHist();
+renderHome();renderHist();loadVoice();
 }
 </script>
 </body>
