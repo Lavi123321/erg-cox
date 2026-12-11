@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Erg cox</title>
+<meta name="claude:search" content="A hands-free coxswain for indoor rowing sessions. Pick or build a workout, set the day's target split and stroke rate, and a bilingual English and Italian cox voice calls the start, settle, power tens, technical cues, rest countdowns and the final sprint. Dark boathouse look with a rowing-monitor style run screen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday training tool, gym at 7am, confident and quick to use
+   IDEA a rowing monitor and a boat's crew sheet: workouts as race cards, run screen as the erg display
+   PICTURE an eight from above on night water, seat two lit in blade orange; the run screen is a big LCD panel
+   COLOUR river night #0c1a24, ink #eef3f5, blade orange #ff5a1f, LCD sage #c3d0a8
+   TYPE Barlow Condensed for figures and titles, Barlow for text
+   LAYOUT one column, thumb-first; run screen fills the phone */
+:root{color-scheme:dark;--bg:#0c1a24;--bg2:#132633;--line:#24404f;--ink:#eef3f5;--mut:#9fb3bd;--acc:#ff5a1f;--lcd:#c3d0a8;--lcdink:#1d2618}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,.fig-n{font-family:"Barlow Condensed",Barlow,sans-serif;letter-spacing:-.01em;line-height:1.05;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+.wrap{max-width:640px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left,0px))}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{position:relative;height:190px;overflow:hidden;border-bottom:1px solid var(--line)}
+.hero svg{position:absolute;inset:0;width:100%;height:100%}
+.top{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:space-between;padding:18px max(16px,5vw)}
+.top h1{font-size:44px}
+.top p{margin:4px 0 0;color:var(--mut)}
+.icon{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(12,26,36,.7);display:grid;place-items:center}
+.sec{padding:22px 0 8px}
+.sec h2{font-size:26px;margin-bottom:10px}
+.note{color:var(--mut);font-size:14px;margin:0 0 12px}
+.card{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;min-height:64px}
+.card:active{border-color:var(--acc)}
+.card b{display:block;font-family:"Barlow Condensed";font-size:24px;line-height:1.1}
+.card span{color:var(--mut);font-size:14px}
+.card i{margin-left:auto;font-style:normal;font-size:13px;color:var(--bg);background:var(--lcd);border-radius:6px;padding:2px 8px;white-space:nowrap}
+.btn{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg2);padding:10px 18px;font-weight:600}
+.btn.go{background:var(--acc);border-color:var(--acc);color:#fff;font-family:"Barlow Condensed";font-size:26px;width:100%;min-height:60px}
+.btn.wide{width:100%}
+</style>
+<main id="home">
+  <div class="hero">
+    <svg id="boat" aria-hidden="true"></svg>
+    <div class="top">
+      <div><h1>Erg cox</h1><p>Seat <span id="seatName">Two</span>, sit ready.</p></div>
+      <button class="icon" id="openSet" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
+    </div>
+  </div>
+  <div class="wrap">
+    <div class="sec pmbox"><button class="btn go" id="pmBtn">Connect PM5</button><p class="note" id="pmStat">Not connected. The cox runs in timed mode.</p></div>
+    <div class="sec" id="mineSec"><h2>Your workouts</h2><div id="mine"></div></div>
+    <div class="sec"><h2>Standard sessions</h2><p class="note">Targets come from your 2k once it's in settings (otherwise examples). Tap one to adjust today's split and rate.</p><div id="presets"></div></div>
+    <div class="sec"><button class="btn wide" id="newW">+ Build a different workout</button></div>
+    <div class="sec" id="histSec"><h2>History</h2><div id="hist"></div></div>
+    <p class="note" style="padding:18px 0 40px">Live mode (PM5 connected): the cox reads your real split, rate and strokes, and the piece starts on your first stroke. Program the same workout on the PM5 or just use Just Row. Timed mode (no PM5): the cox follows the clock, so take your first stroke on "Go". Keep the phone unlocked on the erg.</p>
+  </div>
+</main>
+
+<style>
+.sheet{padding-bottom:40px}
+.bar{display:flex;align-items:center;gap:12px;padding:16px 0}
+.bar h2{font-size:32px;flex:1}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.f{display:flex;flex-direction:column;gap:4px}
+.f.full{grid-column:1/-1}
+.f label{font-size:14px;color:var(--mut)}
+.f input,.f select{font:16px Barlow,sans-serif;color:var(--ink);background:var(--bg2);border:1px solid var(--line);border-radius:10px;min-height:48px;padding:8px 12px;width:100%}
+.f input:focus,.f select:focus,.btn:focus-visible,.card:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;min-height:46px;background:var(--bg2);border:0;font-weight:600}
+.seg button.on{background:var(--lcd);color:var(--lcdink)}
+.sum{background:var(--lcd);color:var(--lcdink);border-radius:12px;padding:12px 14px;margin:16px 0;font-weight:500}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.row .btn{flex:1}
+.danger{color:#ff8a6a}
+</style>
+<section id="setup" class="hide wrap sheet">
+  <div class="bar"><button class="icon" data-back aria-label="Back">‹</button><h2 id="setTitle">Today's targets</h2></div>
+  <div class="grid">
+    <div class="f full"><label for="wName">Name</label><input id="wName" maxlength="40"></div>
+    <div class="f full"><label>Type</label><div class="seg" id="wStyle"><button data-v="race">Race / test</button><button data-v="intervals">Intervals</button><button data-v="steady">Steady</button></div></div>
+    <div class="f full"><label>Measured in</label><div class="seg" id="wUnit"><button data-v="m">Metres</button><button data-v="s">Minutes</button></div></div>
+    <div class="f"><label for="wCount">Pieces</label><input id="wCount" type="number" inputmode="numeric" min="1" max="30"></div>
+    <div class="f"><label for="wLen" id="lenLab">Length (m)</label><input id="wLen" type="number" inputmode="decimal" min="1"></div>
+    <div class="f" id="restF"><label for="wRest">Rest (seconds)</label><input id="wRest" type="number" inputmode="numeric" min="0"></div>
+    <div class="f"><label for="wSplit">Target split /500m</label><input id="wSplit" inputmode="decimal" placeholder="1:45"></div>
+    <div class="f"><label for="wRate">Main rate (spm)</label><input id="wRate" type="number" inputmode="numeric" min="14" max="50"></div>
+    <div class="f rp"><label for="wStart">Start rate</label><input id="wStart" type="number" inputmode="numeric" min="14" max="50"></div>
+    <div class="f rp"><label for="wFin">Sprint rate</label><input id="wFin" type="number" inputmode="numeric" min="14" max="50"></div>
+  </div>
+  <button class="btn wide" id="from2k" style="margin-top:14px">Set targets from my 2k</button>
+  <div class="sum" id="wSum"></div>
+  <button class="btn go" id="startBtn">Start</button>
+  <div class="row"><button class="btn" id="saveW">Save to my workouts</button><button class="btn danger hide" id="delW">Delete</button></div>
+</section>
+
+<section id="settings" class="hide wrap sheet">
+  <div class="bar"><button class="icon" data-back aria-label="Back">‹</button><h2>Your cox</h2></div>
+  <div class="grid">
+    <div class="f full"><label for="sName">What the cox calls you</label><input id="sName" maxlength="20"></div>
+    <div class="f"><label for="sPb">Your 2k time</label><input id="sPb" inputmode="decimal" placeholder="7:00.0"></div>
+    <div class="f"><label for="sRr">2k race rate</label><input id="sRr" type="number" inputmode="numeric" min="24" max="44" placeholder="32"></div>
+    <div class="f full"><label for="sEn">English voice</label><select id="sEn"></select></div>
+    <div class="f full"><label for="sIt">Italian voice</label><select id="sIt"></select></div>
+    <div class="f full"><label for="sMix">Language mix: <span id="mixLab"></span></label><input id="sMix" type="range" min="0" max="100" step="5"></div>
+    <div class="f full"><label for="sSpeed">Talking speed: <span id="spdLab"></span></label><input id="sSpeed" type="range" min="0.85" max="1.35" step="0.05"></div>
+    <div class="f full"><label>Swearing at big moments</label><div class="seg" id="sSwear"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+  </div>
+  <div class="row"><button class="btn" id="testV">Test the voice</button></div>
+  <p class="note" style="margin-top:14px">On iPhone, the best free voices are in Settings › Accessibility › Spoken Content › Voices. Download an enhanced English voice (e.g. Daniel or Arthur) and Italian (Luca or Alice), then pick them here.</p>
+</section>
+
+<style>
+#run{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;padding:max(14px,env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) max(14px,env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));gap:12px}
+.lcd{background:var(--lcd);color:var(--lcdink);border-radius:18px;padding:14px 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;box-shadow:inset 0 0 0 6px #aebb93}
+.lcd .big{grid-column:1/-1;text-align:center}
+.fig-n{font-size:clamp(64px,22vw,120px);font-variant-numeric:tabular-nums;line-height:1}
+.lcd small{display:block;font-size:13px;font-weight:600;opacity:.75}
+.lcd .v{font-family:"Barlow Condensed";font-size:clamp(30px,9vw,44px);line-height:1;font-variant-numeric:tabular-nums}
+.phase{display:flex;justify-content:space-between;font-weight:600;color:var(--mut)}
+.prog{height:8px;background:var(--bg2);border-radius:4px;overflow:hidden}
+.prog div{height:100%;width:0;background:var(--acc)}
+.cap{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font-family:"Barlow Condensed";font-size:clamp(28px,8vw,42px);line-height:1.1;padding:0 6px}
+.cap.pop{animation:pop .35s ease-out}
+@keyframes pop{from{transform:scale(.94);opacity:.4}to{transform:none;opacity:1}}
+.talk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.talk .btn{min-height:64px;font-family:"Barlow Condensed";font-size:21px;background:#1c3646}
+.talk .btn:active{background:var(--acc)}
+.cap.long{font-size:clamp(21px,5.6vw,30px)}
+.ctl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ctl .btn{min-height:56px;font-size:18px}
+</style>
+<section id="run" class="hide">
+  <div class="phase"><span id="rPhase">Get ready</span><span id="rPiece"></span></div>
+  <div class="lcd">
+    <div class="big"><small id="rClockLab">Piece time</small><div class="fig-n" id="rClock">0:00</div></div>
+    <div><small id="rMLab">Metres (est.)</small><div class="v" id="rM">0</div></div>
+    <div><small id="rRemLab">To go</small><div class="v" id="rRem">–</div></div>
+    <div><small id="rSplitL">Target split</small><div class="v" id="rSplit">–</div><small id="rSplitT"></small></div>
+    <div><small id="rRateL">Target rate</small><div class="v" id="rRate">–</div><small id="rRateT"></small></div>
+    <div class="big hide" id="rGhostBox"><small>Against your best</small><div class="v" id="rGhost">–</div></div>
+  </div>
+  <div class="prog"><div id="rProg"></div></div>
+  <div class="cap" id="rCap">Sit ready.</div>
+  <div class="talk"><button class="btn" data-say="hurt">It hurts</button><button class="btn" data-say="push">Push me</button><button class="btn" data-say="good">Feeling good</button></div>
+  <div class="ctl"><button class="btn" id="pauseBtn">Pause</button><button class="btn danger" id="endBtn">End</button></div>
+</section>
+
+<style>
+#debrief .res{background:var(--lcd);color:var(--lcdink);border-radius:16px;padding:16px;margin-bottom:14px}
+#debrief .res b{font-family:"Barlow Condensed";font-size:clamp(40px,12vw,60px);line-height:1;display:block;font-variant-numeric:tabular-nums}
+#debrief table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#debrief td,#debrief th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+#debrief td:first-child,#debrief th:first-child{text-align:left}
+#debrief th{color:var(--mut);font-weight:500;font-size:14px}
+.verdict{font-size:18px;line-height:1.45;margin:14px 0}
+.hrow{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.hrow span{color:var(--mut);font-size:14px;white-space:nowrap}
+.pmbox .btn.on{background:var(--lcd);border-color:var(--lcd);color:var(--lcdink)}
+</style>
+<section id="debrief" class="hide wrap sheet">
+  <div class="bar"><button class="icon" data-back aria-label="Back">‹</button><h2 id="dTitle">Debrief</h2></div>
+  <div id="dBody"></div>
+  <button class="btn wide" data-back>Done</button>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const settings=Object.assign({name:'Two',en:'',it:'',speed:1.05,mix:40,swear:true,pb:0,rr:0},store.get('cox.settings',{}));
+const saveSettings=()=>store.set('cox.settings',settings);
+
+/* ---------- workouts ---------- */
+const PRESETS=[
+ {id:'p2k',name:'2k test',style:'race',unit:'m',count:1,len:2000,rest:0,split:105,rate:32,startRate:38,finishRate:36},
+ {id:'p5k',name:'5k',style:'race',unit:'m',count:1,len:5000,rest:0,split:111,rate:28,startRate:34,finishRate:32},
+ {id:'p6k',name:'6k test',style:'race',unit:'m',count:1,len:6000,rest:0,split:112,rate:26,startRate:32,finishRate:30},
+ {id:'p4x1k',name:'4 × 1k',style:'intervals',unit:'m',count:4,len:1000,rest:240,split:103,rate:32,startRate:36,finishRate:35},
+ {id:'p8x500',name:'8 × 500m',style:'intervals',unit:'m',count:8,len:500,rest:90,split:99,rate:34,startRate:38,finishRate:37},
+ {id:'p3x10',name:'3 × 10 min',style:'intervals',unit:'s',count:3,len:600,rest:120,split:112,rate:26,startRate:30,finishRate:29},
+ {id:'p30',name:'30 min steady',style:'steady',unit:'s',count:1,len:1800,rest:0,split:125,rate:20,startRate:22,finishRate:22}
+];
+let mine=store.get('cox.workouts',[]);
+const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const parseSplit=v=>{const m=String(v).trim().match(/^(\d+):(\d{1,2}(?:\.\d)?)$/);if(m)return +m[1]*60+ +m[2];const n=parseFloat(v);return n>0?(n<10?n*60:n):NaN};
+const lenTxt=w=>w.unit==='m'?w.len+'m':(w.len/60)+' min';
+const sumTxt=w=>(w.count>1?w.count+' × ':'')+lenTxt(w)+' · '+fmt(w.split)+' · r'+w.rate+(w.count>1&&w.rest?' · '+fmt(w.rest)+' rest':'');
+const fmt1=s=>{const m=Math.floor(s/60),x=s-m*60;return m+':'+(x<10?'0':'')+x.toFixed(1)};
+const pieceDur=w=>w.unit==='m'?w.len/500*w.split:w.len;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function renderHome(){
+  $('#seatName').textContent=settings.name;
+  const card=w=>`<button class="card" data-id="${esc(w.id)}"><div><b>${esc(w.name)}</b><span>${esc(sumTxt(w))}</span></div><i>${w.style==='race'?'Race':w.style==='steady'?'Steady':'Intervals'}</i></button>`;
+  $('#mine').innerHTML=mine.map(card).join('');
+  $('#mineSec').classList.toggle('hide',!mine.length);
+  $('#presets').innerHTML=PRESETS.map(w=>{const s=suggest(w);return card(s?Object.assign({},w,s):w)}).join('');
+}
+const show=id=>{for(const s of ['home','setup','settings','run','debrief'])$('#'+s).classList.toggle('hide',s!==id);window.scrollTo(0,0)};
+
+/* ---------- setup form ---------- */
+let cur=null,curIsMine=false;
+function segSet(el,v){for(const b of el.children)b.classList.toggle('on',b.dataset.v===String(v))}
+function openSetup(w,isMine,isNew){
+  cur=JSON.parse(JSON.stringify(w));curIsMine=isMine;
+  $('#setTitle').textContent=isNew?'New workout':"Today's targets";
+  $('#wName').value=cur.name;$('#wCount').value=cur.count;$('#wLen').value=cur.unit==='m'?cur.len:cur.len/60;
+  $('#wRest').value=cur.rest;$('#wSplit').value=fmt(cur.split);$('#wRate').value=cur.rate;$('#wStart').value=cur.startRate;$('#wFin').value=cur.finishRate;
+  segSet($('#wStyle'),cur.style);segSet($('#wUnit'),cur.unit);
+  $('#delW').classList.toggle('hide',!isMine);$('#saveW').textContent=isMine?'Save changes':'Save to my workouts';
+  readForm();show('setup');
+}
+function readForm(){
+  if(!cur)return;
+  cur.name=$('#wName').value.trim()||'Workout';
+  cur.count=Math.max(1,Math.min(30,parseInt($('#wCount').value)||1));
+  const L=parseFloat($('#wLen').value)||(cur.unit==='m'?2000:20);
+  cur.len=cur.unit==='m'?Math.round(L):Math.round(L*60);
+  cur.rest=Math.max(0,parseInt($('#wRest').value)||0);
+  const sp=parseSplit($('#wSplit').value);if(sp>60&&sp<300)cur.split=sp;
+  const r=parseInt($('#wRate').value);if(r>=14&&r<=50)cur.rate=r;
+  const a=parseInt($('#wStart').value);cur.startRate=a>=14&&a<=50?a:cur.rate+6;
+  const b=parseInt($('#wFin').value);cur.finishRate=b>=14&&b<=50?b:cur.rate+4;
+  $('#lenLab').textContent=cur.unit==='m'?'Length (m)':'Length (minutes)';
+  $('#restF').classList.toggle('hide',cur.count<2);
+  for(const e of document.querySelectorAll('.rp'))e.classList.toggle('hide',cur.style==='steady');
+  const D=pieceDur(cur),tot=D*cur.count+cur.rest*(cur.count-1);
+  $('#wSum').textContent=sumTxt(cur)+' — about '+fmt(tot)+' total'+(cur.unit==='m'?'':', ~'+Math.round(cur.len/cur.split*500)+'m per piece')+'.';
+}
+for(const id of ['wStyle','wUnit'])$('#'+id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(id==='wUnit'&&b.dataset.v!==cur.unit){cur.unit=b.dataset.v;$('#wLen').value=cur.unit==='m'?2000:20}else if(id==='wStyle')cur.style=b.dataset.v;
+  segSet($('#'+id),b.dataset.v);readForm()});
+$('#setup').addEventListener('input',readForm);
+$('#saveW').addEventListener('click',()=>{readForm();if(!curIsMine){cur.id='w'+Date.now();mine.unshift(cur);curIsMine=true}else{mine=mine.map(w=>w.id===cur.id?cur:w)}
+  store.set('cox.workouts',mine);renderHome();$('#saveW').textContent='Saved ✓';$('#delW').classList.remove('hide')});
+$('#delW').addEventListener('click',()=>{mine=mine.filter(w=>w.id!==cur.id);store.set('cox.workouts',mine);renderHome();show('home')});
+$('#newW').addEventListener('click',()=>openSetup({name:'My workout',style:'intervals',unit:'m',count:3,len:1500,rest:180,split:108,rate:28,startRate:34,finishRate:32},false,true));
+document.addEventListener('click',e=>{const c=e.target.closest('.card');if(c){const id=c.dataset.id;const m=mine.find(w=>w.id===id);{const pr=PRESETS.find(w=>w.id===id),s=pr&&suggest(pr);openSetup(m||(s?Object.assign({},pr,s):pr),!!m,false)}}
+  if(e.target.closest('[data-back]'))show('home')});
+
+/* ---------- settings + voices ---------- */
+let voices=[];
+function loadVoices(){
+  voices=('speechSynthesis' in window)?speechSynthesis.getVoices():[];
+  const opt=(lang,sel)=>{const list=voices.filter(v=>v.lang.toLowerCase().startsWith(lang));
+    sel.innerHTML='<option value="">Automatic</option>'+list.map(v=>`<option value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('')};
+  opt('en',$('#sEn'));opt('it',$('#sIt'));$('#sEn').value=settings.en;$('#sIt').value=settings.it;
+}
+const PREF={en:['Arthur','Daniel','Oliver','Google UK English Male','Jamie','Malcolm'],it:['Luca','Alice','Google italiano','Federica','Paola']};
+function voiceFor(l){
+  const n=settings[l];if(n){const v=voices.find(v=>v.name===n);if(v)return v}
+  const list=voices.filter(v=>v.lang.toLowerCase().startsWith(l));
+  for(const p of PREF[l]){const v=list.find(v=>v.name.includes(p)&&/enhanced|premium/i.test(v.name+v.voiceURI))||list.find(v=>v.name.includes(p));if(v)return v}
+  return list.find(v=>/en-gb|it-it/i.test(v.lang))||list[0]||null;
+}
+function renderSettings(){
+  $('#sName').value=settings.name;$('#sPb').value=settings.pb?fmt1(settings.pb):'';$('#sRr').value=settings.rr||'';$('#sMix').value=settings.mix;$('#sSpeed').value=settings.speed;segSet($('#sSwear'),settings.swear?1:0);
+  $('#mixLab').textContent=settings.mix<20?'mostly English':settings.mix>70?'mostly Italian':settings.mix+'% Italian';
+  $('#spdLab').textContent=settings.speed.toFixed(2)+'×';
+}
+$('#openSet').addEventListener('click',()=>{loadVoices();renderSettings();show('settings')});
+$('#settings').addEventListener('input',()=>{settings.name=$('#sName').value.trim()||'Two';{const pb=parseSplit($('#sPb').value);settings.pb=pb>300&&pb<720?pb:0;const rr=parseInt($('#sRr').value);settings.rr=rr>=24&&rr<=44?rr:0}settings.mix=+$('#sMix').value;settings.speed=+$('#sSpeed').value;settings.en=$('#sEn').value;settings.it=$('#sIt').value;saveSettings();renderSettings();renderHome()});
+$('#sSwear').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;settings.swear=b.dataset.v==='1';saveSettings();renderSettings()});
+$('#testV').addEventListener('click',()=>speak(fill('Sit up, '+settings.name+'. Legs now, ~spingi! Dai, dai, dai!~ Ten for you in two.',{}),2,true));
+
+/* ---------- speech ---------- */
+let curPri=0,live=[];
+const speaking=()=>{const n=performance.now();live=live.filter(x=>n-x.at<25000);return live.length>0||('speechSynthesis' in window&&speechSynthesis.speaking)};
+function speak(text,pri,interrupt){
+  if(!('speechSynthesis' in window))return caption(text);
+  if(interrupt){speechSynthesis.cancel();live=[]}
+  const parts=[];
+  text.split('~').forEach((s,i)=>{s=s.trim();if(!s)return;
+    if(!/[\p{L}\p{N}]/u.test(s)){if(parts.length)parts[parts.length-1].s+=s;return}
+    parts.push({s,l:i%2?'it':'en'})});
+  for(const p of parts){
+    const u=new SpeechSynthesisUtterance(p.s);const v=voiceFor(p.l);if(v)u.voice=v;u.lang=p.l==='it'?'it-IT':'en-GB';
+    u.rate=settings.speed*(pri>=3?1.08:1);u.pitch=1;u.volume=1;
+    const rec={u,at:performance.now()};u.onend=u.onerror=()=>{live=live.filter(x=>x!==rec)};
+    live.push(rec);speechSynthesis.speak(u)}
+  curPri=pri;caption(text);
+}
+function caption(t){const c=$('#rCap');c.textContent=t.replace(/~/g,'');c.classList.toggle('long',t.length>70);c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop')}
+
+/* ---------- call library: tags c calm, f funny, e epic, s swear; ~ marks Italian ---------- */
+const LIB={
+pre:['c|Breathe in. Shoulders down. ~Tranquillo,~ we know the plan.','c|Nice and calm, {name}. First stroke long, not panicked.','c|~Respira.~ Loose hands on the handle. We have done this a hundred times.',
+ 'f|The erg is not going to row itself, {name}. Unfortunately.','f|~Dai,~ let us make this machine regret existing.','f|Strap in tight. If your feet slip, I am blaming you.',
+ 'e|Every session like this is a brick in the wall. ~Costruiamo.~','e|The squad does not get faster by accident, {name}. It gets faster on days like this.','e|Nobody is watching. That is exactly why it counts.','|~Allora,~ {name}. Eyes forward. Let us go to work.'],
+settled:['c|There it is. That is our rhythm. Long and patient.','c|~Bene.~ Rate {rate}. Breathe out on the drive.','f|See? Not so bad. Do not answer that.','e|Now we row our piece, {name}. Nobody else\'s.',
+ '|~Ecco il ritmo.~ Hold {split}, nothing more, nothing less.','c|Find the length now. Swing out, ~lunghi davanti.~','|Good start, {name}. Now settle into the work.'],
+first:['c|Rhythm first. Speed comes from rhythm.','c|~Calmo e forte.~ Do not chase it yet.','f|Smooth, {name}. Looking like someone who actually trains.','e|We bank good strokes now. Every one pays out later.',
+ 'c|Relax the shoulders, keep the pressure. ~Così.~','f|~Tranquillo,~ the pain shows up later. Enjoy this bit.','c|Easy breathing, heavy legs. That is the deal.','e|Strong and quiet, {name}. Let the split do the talking.'],
+middle:['c|Stay patient. The middle is where pieces are won, quietly.','e|This is the part nobody sees, {name}. ~Questo è il nostro pezzo.~','c|Make it look boring. Boring is fast.','f|Thinking about stopping? Think about the squad sheet instead.',
+ 'e|Every stroke here is a step closer to the boat you want.','c|~Respira.~ Exhale on the drive, long on the recovery.','f|~Dai {name},~ this is where legends are made. Or at least decent splits.','c|Stay in your bubble. Just this stroke, then the next.','e|Squad standards, {name}. This is what they look like.'],
+third:['e|This is where it hurts. This is where you get better.','e|~Non mollare.~ Not now, not on my watch.','|~Testa dura,~ {name}. Head down, legs on.','f|Your legs are lying to you. They have plenty left.',
+ 'e|Everyone is tired here. The fast ones just do not show it.','c|Stay long. Tired rowers get short. You do not.','|~Dai dai dai.~ Hold the split, hold the rate.','e|Dig in, {name}. This is the stroke you will remember.','f|Ugly is fine. Slow is not.'],
+final:['e|~Tutto quello che hai!~ Everything!','|Up, up, ~su!~ Lift it!','es|Let\'s fucking go, {name}!','s|~Dai, cazzo, spingi!~','e|Empty the tank. Leave nothing on this erg.','f|Sprint like the coach is watching. Because I will tell him.','e|This is yours, {name}! Take it!','|Legs! Legs! ~Gambe!~','e|~Adesso!~ Right now, {name}!'],
+tech:['|Legs, {name}. Drive through the footplate.','|~Gambe!~ Push the floor away.','|Connect at the catch, then send it with the legs.','|Legs first, body, then arms. In that order.','|Feel the handle hang off your legs. ~Spingi.~',
+ '|Sit up. Proud chest, ~schiena dritta.~','|Core on. Do not slump at the finish.','|Swing from the hips. Tall at the finish.','|~Su con il petto.~ Strong posture, strong stroke.','|Shoulders down and back, {name}.',
+ '|Hands away, then body, then slide. ~Con calma.~','|Control the slide. Do not rush into the front.','|Patient on the recovery, quick at the catch.','|~Piano sul carrello.~ Let the flywheel run.','|Ratio, {name}. Fast out, slow back.','|Breathe on the recovery. Reset, then hit it.'],
+info:['|Hold {split}.','|Rate {rate}. Stay on it.','|~Ritmo~ {rate}. {split} on the split.','|Target {split}. Make it happen.','|{split}, rate {rate}. That is the job.'],
+steady:['c|Good. This is the base everything else stands on.','c|~Tranquillo.~ Rate {rate}, no more.','c|Easy on the breathing, firm on the legs.','f|Steady state. The art of being bored with good technique.','f|Conversation pace, {name}. ~Rilassato.~',
+ 'e|Kilometres in the bank. The squad gets built here.','|Hold {split}. Discipline is a skill too.','c|Long, relaxed, connected. ~Bravo.~','f|Do not race the steady state, {name}. Save it for the 2k.'],
+p10:['|Power ten in two, for the legs.','|Ten for {name}, in two.','|~Dieci per le gambe, in due.~','|Ten to move the split, in two.','|Ten for the squad, in two.','|Ten strokes, sit up and send it, in two.','e|Big ten for the boat you want, in two.'],
+focus10:['|Focus ten in two. Posture.','|~Dieci tecnici in due.~ Legs connected.','|Ten in two. Long and patient on the slide.'],
+p10end:['|Good. Hold that pressure.','|~Bene!~ Keep it right there.','|That is the split we want. Stay on it.','|Ten done. Now do not drop off.','f|See, you had that in you. Keep going.'],
+settle:['|Settle in two.','|Settle in two, {name}.','|Lengthen in two.'],
+half:['|Halfway! ~Metà!~ Hold it.','|{rem} to go. We are halfway, {name}.','e|Halfway. The back half is where you show who you are.','|~Siamo a metà.~ Same again, {name}.'],
+rem:['|{rem} to go.','|~Mancano {rem}.~','|{rem} left, {name}.'],
+b500:['|Five hundred to go! Start the build, ~su!~','|~Ultimi cinquecento!~ Lift it now, {name}.','|500 left. Bring it up, ~spingi!~'],
+b250:['|Two fifty! Up two in two!','|~Duecentocinquanta!~ Up two, in two!','|250 to go. Rate up in two!'],
+b100:['|One hundred! ~Tutto!~ Everything!','|Last hundred, {name}! Empty it!','es|Hundred! Fucking everything, {name}!'],
+min:['|{mins} minutes to go.','|~Mancano {mins} minuti.~','|{mins} minutes left, {name}.'],
+m1:['|One minute! Lift it now!','|~Ultimo minuto!~ Bring it up!'],
+s30:['|Thirty seconds! ~Tutto!~','|Thirty seconds, {name}! Everything!'],
+last10:['|Last ten!','|~Ultimi dieci!~'],
+finish:['|Paddle. Paddle. ~Respira.~','|And stop. ~Respira.~','|Paddle! ~Bravo.~'],
+praise:['c|Breathe. That was controlled and honest. Proud of that.','e|That is how it is done, {name}. That is a squad piece.','f|You can collapse now. Gracefully, please.','e|~Bravo.~ Remember this feeling next time it hurts.','es|Fucking brilliant, {name}. ~Bravissimo.~','c|Good work. Log it, stretch, and come back stronger.'],
+steadyEnd:['c|Easy there. Good, honest work. ~Bravo.~','f|Done. Your legs say thanks. Probably.','e|More metres in the bank, {name}. That is how squads get built.'],
+pieceEnd:['|Paddle! Good piece.','|~Bene!~ That is {n} down.','|Easy. {n} of {N} done. Breathe.'],
+rest:['c|Shake the legs out. Breathe through the nose.','c|~Respira.~ Recover fast, that is a skill too.','|Drink if you need it. Same plan next one.','f|Rest is not a holiday, {name}.','e|Reset. The next one is the one that counts.'],
+next:['|Next one, piece {next} of {N}. Same target, {split}.','|~Prossimo:~ piece {next}. Hold {split}, rate {rate}.'],
+lastNext:['e|Last one, {name}. Everything you have got left.','e|~L\'ultimo!~ Make it the best one.'],
+r60:['|One minute.','|~Un minuto.~'],r30:['|Thirty seconds.','|~Trenta secondi.~'],r10:['|Ten seconds. Sit ready.','|~Dieci secondi.~ Sit ready.']
+};
+Object.assign(LIB,{
+banter:["f|You know the best thing about the erg, {name}? Absolutely nothing. That's exactly why we're good at it. ~Dai.~",
+ "f|Somewhere a rower from another club is on the sofa right now, eating crisps. ~Che peccato per lui.~ Keep moving.",
+ "f|I can see your face from here, {name}. Very handsome. Very determined. Keep that face, it's working.",
+ "f|If the coach asks, I'm saying this was the best piece of the week. Don't make me a liar. ~Spingi.~",
+ "f|Fun fact. The flywheel doesn't care how you feel. ~Neanche io, oggi.~ Legs.",
+ "f|You trained all week to suffer properly. Don't waste it now, that would be rude.",
+ "f|~Allora,~ quick question. Who's faster than you in the squad right now? Exactly. Go and catch them.",
+ "f|This erg has seen worse rowers than you. Not many, but some. ~Scherzo, dai,~ you're flying.",
+ "f|Imagine the squad chat when this split goes up. Make them type something nice for once.",
+ "f|Breathing is free, {name}. Metres are not. Breathe, then pay for the metres.",
+ "f|Every time you think about stopping I'm adding a 500 to Saturday. ~Sto scherzando.~ Probably.",
+ "f|Lovely stroke, that one. Do it again, I wasn't looking.",
+ "f|Your posture right now is giving athlete. Not quite Olympic athlete, but athlete. ~Su con il petto.~",
+ "f|The guy on the next erg just looked over at your split. Don't look back. Just make him nervous.",
+ "f|I've got snacks for after. Not for you, for me. You get water and a good split. ~Dai.~",
+ "c|Nice and tidy. If I had a coffee I'd be drinking it right now, that's how calm this looks.",
+ "e|Ten years from now you won't remember this exact session. But you'll be the person it built. ~Avanti.~"],
+story:["e|There'll be a day in the boat, last 500, everyone screaming, and your legs will remember this session. They'll remember you didn't quit. That's why we're here, {name}.",
+ "e|Nobody makes the squad because of one good day. You make it because of a hundred days like this one, when nobody's clapping. ~Questo è uno di quei giorni.~",
+ "e|Picture the start line. The buoys, the flag going up, eight people breathing together. This, right here, is how you earn your seat in that boat.",
+ "c|Let's take a second to reset. Breathe out, drop the shoulders, find the rhythm again. ~Bene. Così.~ That's the boat moving.",
+ "c|Don't think about the whole piece. Think about the next five strokes. Just five. Then five more. That's how this gets done, {name}.",
+ "e|The best crews aren't the ones that never hurt. They're the ones that hurt and keep the split anyway. Be that guy. ~Dai.~",
+ "c|Long strokes, quiet catch, heavy legs. When it's done right it almost feels easy. Almost. Chase that feeling."],
+ask:["f|How are the legs, {name}? Burning? Perfect. That's the bit where you get faster.",
+ "f|Is it hard? Yeah. Is it supposed to be hard? ~Certo.~ So we're right on plan.",
+ "c|Check in with yourself. Sitting tall? Shoulders loose? Hands level? Good. Now push.",
+ "e|What would the best version of you do right now? Exactly. Do that. ~Adesso.~",
+ "f|You want to stop? Fine. Ask me again in five hundred metres. ~La risposta sarà no.~",
+ "c|Where's your breathing? Out on the drive, in on the recovery. Get it in time with the stroke.",
+ "f|Are you thinking about dinner? Don't. Think about the catch. Dinner is later, the catch is now.",
+ "e|Who are you doing this for, {name}? Think about it for one stroke. Now take that into the legs."],
+progM:["|{done} metres done, {left} to go. That's {pct} percent in the bank. Keep stacking them.",
+ "|We're at {done}. {left} left. That's just {fives} five hundreds, and you know how to row a five hundred.",
+ "|~Allora,~ {done} done. Every stroke now is about ten metres, so {left} is nothing, we count it down together.",
+ "|{pct} percent through, {name}. The rest is just doing exactly what you've already done.",
+ "|{left} metres left. ~Mancano~ {left}. Hold {split} and it's done in no time."],
+progS:["|{minsDone} minutes done, {minsLeft} to go. Same split, minute after minute.",
+ "|We're {pct} percent through, {name}. ~Bene.~ Same rhythm, same pressure.",
+ "|{minsLeft} minutes left. That's nothing. You've done harder warm ups."],
+preview:["|Next ten's coming up soon. Bank these strokes, get the legs ready, then we go.","|~Preparati.~ Power ten in a moment. Sit up now so you're ready to send it.","f|I'm about to ask you for a ten. Don't pretend you didn't hear me."],
+callback:["|Remember that ten earlier? That's who you are. Find that again.","e|That ten earlier was the best part of the piece so far. I want more of that, {name}.","f|You did that ten earlier like it was easy. So now I know you're hiding something. Show me."],
+hurt:["c|I know. It hurts because you're doing it right. Breathe out hard, sit up, take the next stroke. Just the next one.",
+ "e|Hurting means you're still in it. The pain goes away, the split stays. ~Dai, {name}.~",
+ "f|Yeah? Me too, emotionally. Legs. Now.",
+ "c|Okay, listen. Long breath out. Relax your face. Keep the legs. ~Ci sono io.~ We get through this together.",
+ "s|It hurts? Good. ~Cazzo, dai,~ that's where you get better."],
+push:["e|You want it? Here it is. Big strokes, no counting, just send it! ~Spingi, spingi, spingi!~",
+ "|Right, {name}, legs on, I want that split dropping. Now! ~Dai dai dai!~",
+ "es|Let's fucking go! Up! Up! ~Su!~",
+ "|Push the floor away, hard, every stroke, I want to hear that flywheel scream!"],
+good:["f|Feeling good? Then you're not pushing hard enough. ~Scherzo,~ bank it, stay smooth.",
+ "c|Love that. Use it. Stay long, stay relaxed, let the good strokes keep coming.",
+ "e|That's the feeling, {name}. Remember it. This is what fit feels like.",
+ "f|Good. Don't tell the coach, he'll add another piece."],
+restTalk:["c|Shake out the arms. Long breath in through the nose, out through the mouth. Get the heart rate down.",
+ "f|Use the rest properly. That means breathing, not checking your phone. ~Lo so che lo fai.~",
+ "c|Think about one thing for the next piece. Just one. Sit tall at the finish. That's it.",
+ "e|That last one was good. The next one is where you prove it wasn't luck.",
+ "f|Rest is not a holiday, {name}. It's a very short break from me shouting.",
+ "c|Stay on the seat, keep the legs moving a little. Easy paddle if you want. ~Respira.~",
+ "f|Heart rate coming down? Good. Don't get comfortable, I'm coming back for you.",
+ "c|Run the next one in your head. Strong start, settle quick, hold the split. ~Semplice.~",
+ "e|This is where sets are won, {name}. Not in the piece. In how fast you recover.",
+ "f|You can lie down after the last one. Not now. ~Su.~"]
+});
+LIB.first.push("c|First part is about control, {name}. Anyone can go out hard. We go out smart, then we get nasty later.","e|Lock the rhythm in now and the middle takes care of itself. ~Ritmo, ritmo.~");
+LIB.middle.push("c|This is the long quiet bit. No drama. Just good strokes stacked on good strokes. ~Uno dopo l'altro.~","f|Middle of the piece. Nobody writes songs about the middle. But this is where it's won.");
+LIB.third.push("e|This is the dark bit, {name}. Everyone fades here. We don't. We hold the split and we look after the stroke.","f|Your brain is going to start negotiating with you. Don't negotiate. ~Non si tratta.~");
+LIB.final.push("e|This is the bit you'll talk about later! Give it everything, every stroke, all the way to the line!","e|Don't you dare save anything! Legs, back, arms, ~tutto!~","es|Come on {name}, this is fucking it! Every stroke, go!","f|Your lungs will forgive you in two minutes. Go now!","e|I can see the finish! Keep pushing, ~non mollare adesso!~","|Stay long even now! Long and hard! ~Lunghi e forti!~");
+LIB.steady.push("c|Steady doesn't mean lazy. Every stroke connected, every recovery controlled. That's the whole game today.","f|If you can sing, you're going too easy. If you can't talk, too hard. Try saying ciao. ~Ciao.~ Good, perfect pace.","c|Count your breathing. Two strokes in, two strokes out, nice and even.");
+const POOL={};
+for(const k in LIB)POOL[k]=LIB[k].map((s,i)=>{const p=s.indexOf('|');const t=s.slice(p+1);const n=t.split('~').length;
+  return{k:k+i,tags:s.slice(0,p),text:t,lang:n===1?'en':(n===3&&t.trim().startsWith('~')&&t.trim().endsWith('~'))?'it':'mix'}});
+
+let session=null;
+function peek(cat){
+  const mix=settings.mix/100,recent=store.get('cox.recent',[]);
+  const ws=POOL[cat].map(l=>{
+    if(l.tags.includes('s')&&!settings.swear)return 0;
+    let w=1;const m=l.tags.replace('s','');
+    if(m)w=[...m].reduce((a,c)=>a+(session.mood[c]||0),0);
+    w*=l.lang==='en'?1-mix*.85:l.lang==='it'?.15+mix*.85:1;
+    if(session.used.has(l.k))w*=.03;if(recent.includes(l.k))w*=.3;
+    return w});
+  let r=Math.random()*ws.reduce((a,b)=>a+b,0),i=0;
+  for(;i<ws.length-1;i++){r-=ws[i];if(r<=0)break}
+  return POOL[cat][i];
+}
+function pick(cat){const l=peek(cat);session.used.add(l.k);return l.text}
+const sayNum=s=>{s=Math.round(s);const m=Math.floor(s/60),x=s%60;return m+' '+(x<10?'oh '+x:x)};
+function fill(t,v){return t.replace(/\{(\w+)\}/g,(_,k)=>k==='name'?settings.name:(v[k]??''))}
+
+/* ---------- plan builder ---------- */
+const EN_N=['one','two','three','four','five','six','seven','eight','nine','ten'],IT_N=['uno','due','tre','quattro','cinque','sei','sette','otto','nove','dieci'];
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function buildPlan(w){
+  const mood={c:1,f:1,e:1};mood['cfe'[Math.floor(Math.random()*3)]]=2.6;
+  session={mood,used:new Set(),talk:rnd(.8,1.25)};
+  const ev=[],res=[],D=pieceDur(w),pieces=[],steady=w.style==='steady';
+  const vars={split:sayNum(w.split),rate:w.rate,N:w.count};
+  const est=t=>t.replace(/~/g,'').split(/\s+/).length*.5/settings.speed+(t.split('~').length-1)*.3+.7;
+  const free=(t,d)=>res.every(([a,b])=>t+d+1.2<a||t>b+1.2);
+  const add=(t,pri,text,v)=>{const s=fill(text,Object.assign({},vars,v||{}));ev.push({t,pri,text:s});res.push([t,t+est(s)]);return s};
+  const cat=(t,pri,c,v)=>add(t,pri,pick(c),v);
+  const nums=()=>Math.random()<settings.mix/100?IT_N.map(n=>'~'+n+'~'):EN_N;
+  const P=r=>60/r;
+  const LEAD=14;let T=LEAD;
+  ev.push({t:0,pri:2,text:fill(`${settings.name}, this is ${w.count>1?w.count+' by ':''}${w.unit==='m'?w.len+' metres':(w.len/60)+' minutes'}. Target {split}, rate {rate}.`,vars)});res.push([0,5]);
+  cat(6,1,'pre');
+  for(let i=0;i<w.count;i++){
+    const go=T,last=i===w.count-1;pieces.push({go,end:go+D,restEnd:last?go+D:go+D+w.rest});
+    if(steady){add(go-4.5,3,Math.random()<.5?'Ready all.':'~Pronti.~');add(go,3,Math.random()<.5?'Row!':'~Vai!~')}
+    else{const cd=[['Sit ready.','Attention.','Go!'],['~Pronti.~','~Attenti.~','~Via!~'],['Sit ready, {name}.','Attention.','Row!']][Math.floor(Math.random()*3)];
+      add(go-5.5,3,cd[0]);add(go-2.6,3,cd[1]);add(go,3,cd[2])}
+    const at=x=>go+x;let settleT;
+    if(!steady){
+      const P0=P(w.startRate),seq=Math.random()<settings.mix/100?['~Mezza!~','~Mezza!~','~Tre quarti!~','~Piena!~','~Piena!~']:['Half!','Half!','Three quarter!','Full!','Full!'];
+      seq.forEach((s,k)=>add(at((k+1)*P0),3,s));
+      let after=6*P0;
+      if(D>=70){const n=nums();add(at(6*P0),3,Math.random()<.5?'High ten! ~Spingi!~':'Stay up, high ten!');for(let k=1;k<=10;k++)add(at((6+k)*P0),3,n[k-1]+(k===10?'!':''));after=17*P0}
+      settleT=Math.min(Math.max(Math.min(D*.12,55),after+2,16),D*.3);session.settleAt=settleT;
+      const Pm=P(w.rate+2);cat(at(settleT),3,'settle');add(at(settleT+Pm),3,'one…');add(at(settleT+2*Pm),3,Math.random()<.5?'two, lengthen!':'two, ~lunghi!~');
+      cat(at(settleT+2*Pm+3.5),1,'settled');
+    }else{settleT=4;add(at(4),2,'Build into it. Firm pressure, rate {rate}.');cat(at(18),1,'settled')}
+    const marks=[];const minT=settleT+12;
+    if(w.unit==='m'){
+      const step=w.len>2000?1000:500,set=new Set();
+      for(let r=step;r<w.len;r+=step)set.add(r);set.add(w.len/2);if(!steady){set.add(250);set.add(100)}
+      for(const r of [...set].sort((a,b)=>b-a)){const t=(w.len-r)/500*w.split;if(t<minT||t>D-5)continue;
+        let c=r===w.len/2?'half':'rem';if(!steady&&r===500&&w.len>=1000)c='b500';if(!steady&&r===250)c='b250';if(!steady&&r===100)c='b100';marks.push([t,c,{rem:r}])}
+    }else{
+      const set=new Set([D/2,120]);for(let r=300;r<D;r+=300)if(r>=600||D<=900)set.add(r);if(!steady){set.add(60);set.add(30)}else set.add(60);
+      for(const r of [...set].sort((a,b)=>b-a)){const t=D-r;if(t<minT||t>D-5)continue;
+        let c=r===D/2?'half':'min';if(!steady&&r===60)c='m1';if(!steady&&r===30)c='s30';marks.push([t,c,{mins:Math.round(r/60),rem:r%60?r+' seconds':(r/60)+' minutes'}])}
+    }
+    for(const [t,c,v] of marks){
+      if(c==='half'&&w.unit==='s'){add(at(t),2,Math.random()<.5?'Halfway! ~Metà!~ Hold it.':'Halfway, {name}. Same again.');continue}
+      cat(at(t),2,c,v);
+      if(c==='b250'||c==='m1'){const Pf=P(w.finishRate);add(at(t+2.2+Pf),3,'one…');add(at(t+2.2+2*Pf),3,Math.random()<.5?'two, UP!':'two, ~SU!~')}
+    }
+    if(!steady){const Pf=P(w.finishRate);if(D>40){cat(at(D-10*Pf),3,'last10');const n=nums();for(let k=9;k>=1;k--)add(at(D-k*Pf),3,n[k-1])}}
+    // power tens
+    const n10=steady?Math.floor(D/420):w.style==='race'?Math.max(1,Math.min(4,Math.round(D/150))):D>=240?2:D>=110?1:0;
+    const Pr=P(w.rate);let placed=0;const p10s=[];
+    for(let tries=0;tries<60&&placed<n10;tries++){
+      const t=rnd(settleT+15,D*(steady?.85:.78)),span=13*Pr+3;
+      if(!free(at(t),span)||p10s.some(x=>Math.abs(x-t)<Math.max(45,D/(n10+1)*.6)))continue;
+      p10s.push(t);if(!steady&&Math.random()<.6&&free(at(t-22),5))cat(at(t-22),1,'preview');const n=nums();cat(at(t),2,steady?'focus10':'p10');
+      const base=2.4+Pr;for(let k=1;k<=10;k++)add(at(t+base+k*Pr),3,(k===1&&!steady?(Math.random()<.5?'GO! ':'~VIA!~ '):'')+n[k-1]);
+      cat(at(t+base+10*Pr+1.6),2,'p10end');placed++;
+    }
+    // fillers: keep the cox talking, fit each line into the gap before the next fixed call
+    const prog=x=>{const done=Math.round(x/w.split*500/50)*50,left=Math.max(0,w.len-done);
+      return w.unit==='m'?{done,left,pct:Math.round(x/D*100),fives:Math.max(1,Math.round(left/500))}:{pct:Math.round(x/D*100),minsDone:Math.round(x/60),minsLeft:Math.max(1,Math.round((D-x)/60))}};
+    const W8=(f,t)=>steady?{steady:28,banter:18,tech:24,ask:10,[w.unit==='m'?'progM':'progS']:PG(t),story:6,info:4}
+      :f>.8?{final:100}
+      :f<.3?{first:24,banter:20,tech:18,ask:10,[w.unit==='m'?'progM':'progS']:PG(t),story:10,info:6}
+      :f<.55?{middle:20,banter:20,tech:16,ask:12,[w.unit==='m'?'progM':'progS']:PG(t),story:12,callback:p10s.some(x=>x<f*D)?8:0}
+      :{third:28,banter:12,tech:14,ask:12,[w.unit==='m'?'progM':'progS']:PG(t),story:14,callback:p10s.some(x=>x<f*D)?8:0};
+    const roll=o=>{let r=Math.random()*Object.values(o).reduce((a,b)=>a+b,0);for(const k in o){r-=o[k];if(r<=0)return k}return Object.keys(o)[0]};
+    const PG=x=>marks.some(([mt])=>Math.abs(mt-x)<25)?0:12;
+    let t=steady?settleT+6:6*P(w.startRate)+(D>=70?11*P(w.startRate):0)+1.5;const endF=steady?D-6:D-2.5;
+    while(t<endF){
+      const A=at(t),blk=res.filter(([a,b])=>a<=A+.3&&b+1>A);
+      if(blk.length){t=Math.max(...blk.map(r=>r[1]))+1.1-go;continue}
+      const nxt=Math.min(at(endF)+1.5,...res.filter(([a])=>a>A).map(r=>r[0])),room=nxt-A-2;
+      if(room<2.2){t=nxt-go;continue}
+      const tries=[roll(W8(t/D,t)),roll(W8(t/D,t)),'tech','info'];let s=null;
+      let c0='',r0='';for(const c of tries){if(!POOL[c])continue;const l=peek(c),txt=fill(l.text,Object.assign({},vars,prog(t)));if(est(txt)<=room){session.used.add(l.k);s=txt;c0=c;r0=l.text;break}}
+      if(!s){t+=1;continue}
+      ev.push({t:A,pri:1,text:s,cat:c0,raw:r0});res.push([A,A+est(s)]);
+      t+=est(s)+rnd(1.2,3.8)/session.talk;
+    }
+    // finish
+    add(at(D),3,pick('finish'));
+    if(last)cat(at(D+3),2,steady?'steadyEnd':'praise');
+    else{
+      cat(at(D+2.5),2,'pieceEnd',{n:i+1,N:w.count});
+      const R=w.rest,nxt=go+D+R;
+      if(R>=25)cat(at(D+9),1,'rest');
+      for(let x=D+20;x<D+R-14;x+=rnd(11,16))if(free(at(x),7))cat(at(x),1,R-(x-D)<70&&Math.random()<.5?'rest':'restTalk');
+      if(R>=90)cat(nxt-60,2,'r60');
+      if(R>=45)cat(nxt-30,2,'r30');
+      if(R>=30)cat(nxt-19,2,i+1===w.count-1?'lastNext':'next',{next:i+2});
+      if(R>=16)cat(nxt-11,2,'r10');
+    }
+    T=go+D+(last?0:w.rest);
+  }
+  ev.sort((a,b)=>a.t-b.t);
+  const rec=[...store.get('cox.recent',[]),...session.used].slice(-120);store.set('cox.recent',rec);
+  return{ev,pieces,total:T+8,w,D,settleAt:session.settleAt||20};
+}
+
+/* ---------- runner ---------- */
+let run=null,timer=null,lock=null;
+const now=()=>run?((run.paused?run.pauseAt:performance.now())-run.t0)/1000:0;
+async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(run&&document.visibilityState==='visible')wake()});
+$('#startBtn').addEventListener('click',()=>{
+  readForm();if(!voices.length)loadVoices();
+  const plan=buildPlan(cur);plan.ev[0].done=true;run=Object.assign(plan,{t0:performance.now(),idx:1,paused:false,results:[],ghost:pm.on?ghostFor(cur):null,lv:pm.on?{state:'pre',i:0}:null});
+  if('speechSynthesis' in window)speechSynthesis.cancel();
+  speak(plan.ev[0].text,2,false);
+  $('#rSplitL').textContent=run.lv?'Split':'Target split';$('#rRateL').textContent=run.lv?'Rate':'Target rate';$('#rGhostBox').classList.toggle('hide',!run.ghost);$('#rMLab').textContent=run.lv?'Metres':'Metres (est.)';
+  $('#rSplit').textContent=fmt1(cur.split);$('#rSplitT').textContent='';$('#rRateT').textContent='';$('#pauseBtn').textContent='Pause';
+  show('run');wake();clearInterval(timer);timer=setInterval(tick,100);tick();
+});
+function tick(){
+  if(!run||run.paused)return;const t=run.lv?liveClock():now();if(!run)return;
+  if(!speaking())curPri=0;
+  while(run.idx<run.ev.length&&run.ev[run.idx].done)run.idx++;
+  for(let i=run.idx;i<run.ev.length&&run.ev[i].t<=t;i++){
+    const e=run.ev[i];if(e.done)continue;const late=t-e.t,busy=curPri>0;
+    if(e.pri>=3){speak(e.text,3,busy&&curPri<3);e.done=true;continue}
+    if(e.pri===2){if(busy&&late<6)continue;speak(e.text,2,busy&&curPri<2);e.done=true;continue}
+    if(busy){if(late>4)e.done=true;continue}
+    let tx=e.text;
+    if(run.lv&&run.lv.state==='piece'&&(e.cat==='progM'||e.cat==='progS')){const L=run.lv,w=run.w,done=Math.round(L.d/50)*50,left=Math.max(0,Math.round((w.len-L.d)/50)*50);
+      tx=fill(e.raw,{split:sayNum(w.split),rate:w.rate,done,left,pct:Math.round(L.x/run.D*100),fives:Math.max(1,Math.round(left/500)),minsDone:Math.round(L.e/60),minsLeft:Math.max(1,Math.round((run.D-L.e)/60))})}
+    speak(tx,1,false);e.done=true;
+  }
+  if(run.lv&&run.lv.state==='piece'&&curPri===0)react(run.lv);
+  render(t);
+  if(t>=run.total)stop(true);
+}
+function render(t){
+  const w=run.w,D=run.D;let ph='Get ready',clock=0,m='–',rem='–',rate=w.style==='steady'?w.rate:w.startRate,clab='Starts in',pi='';
+  const first=run.pieces[0];
+  if(t<first.go){clock=first.go-t}
+  else for(let i=0;i<run.pieces.length;i++){const p=run.pieces[i];
+    if(t<p.end){const x=t-p.go,f=x/D;clab='Piece time';clock=x;m=Math.round(x/w.split*500);rem=w.unit==='m'?Math.max(0,w.len-m)+'m':fmt(D-x);
+      ph=w.style==='steady'?'Steady':f<.12?'Start':f<.25?'First quarter':f<.5?'Middle':f<.75?'Third quarter':'Sprint';
+      rate=w.style==='steady'?w.rate:f<.1?w.startRate:f>.85?w.finishRate:w.rate;pi=w.count>1?'Piece '+(i+1)+' of '+w.count:'';break}
+    if(t<p.restEnd){clab='Rest';clock=p.restEnd-t;ph='Rest';pi='Next: piece '+(i+2)+' of '+w.count;m='–';rem='–';break}
+    if(i===run.pieces.length-1){ph='Done';clab='Total';clock=t-first.go;pi='Paddle and breathe'}
+  }
+  $('#rPhase').textContent=ph;$('#rPiece').textContent=pi;$('#rClockLab').textContent=clab;$('#rClock').textContent=fmt(clock);
+  if(run.lv&&run.lv.state==='piece'){const L=run.lv;m=Math.round(L.d);rem=w.unit==='m'?Math.max(0,Math.round(w.len-L.d))+'m':fmt(D-L.e);clock=L.e;
+    $('#rSplit').textContent=pm.pace?fmt1(pm.pace):'–';$('#rSplitT').textContent='target '+fmt1(w.split);$('#rRateT').textContent='target '+rate;rate=pm.rate||'–';
+    if(run.ghost){const gd=ghostDist(run.ghost,L.i,L.e);if(gd!=null){const g=Math.round(L.d-gd);$('#rGhost').textContent=(g>0?'+':'')+g+'m'}}}
+  else if(run.lv&&run.lv.state==='wait'){ph='Take your first stroke';clock=0;clab='Waiting';}
+  $('#rM').textContent=m;$('#rRem').textContent=rem;$('#rRate').textContent=rate;$('#rClock').textContent=fmt(clock);$('#rClockLab').textContent=clab;$('#rPhase').textContent=ph;
+  $('#rProg').style.width=Math.min(100,Math.max(0,(t-first.go)/(run.total-8-first.go)*100))+'%';
+}
+function stop(done){clearInterval(timer);timer=null;if(!done&&'speechSynthesis' in window)speechSynthesis.cancel();try{lock&&lock.release()}catch(e){}
+  const r=run;run=null;if(!r)return show('home');
+  if(r.results&&r.results.length){run=r;saveSession(!!r.lv);showDebrief();run=null;return}
+  if(done){run=r;saveSession(false);run=null}
+  show('home')}
+$('#pauseBtn').addEventListener('click',()=>{if(!run)return;
+  if(run.paused){run.t0+=performance.now()-run.pauseAt;run.paused=false;$('#pauseBtn').textContent='Pause';speak('Back on it. ~Dai.~',2,true)}
+  else{run.paused=true;run.pauseAt=performance.now();if('speechSynthesis' in window)speechSynthesis.cancel();curPri=0;$('#pauseBtn').textContent='Resume';caption('Paused')}});
+$('#endBtn').addEventListener('click',()=>stop(false));
+$('.talk').addEventListener('click',e=>{const b=e.target.closest('[data-say]');if(!b||!run||run.paused)return;
+  const s=fill(pick(b.dataset.say),{split:sayNum(run.w.split),rate:run.w.rate});if(curPri>=3)return;speak(s,2,true)});
+
+/* ---------- targets from your 2k ---------- */
+function suggest(w){
+  if(!settings.pb)return null;
+  const b=settings.pb/4,rr=settings.rr||32,L=w.len,o={split:b,rate:rr};
+  if(w.style==='steady'){o.split=b+20;o.rate=20}
+  else if(w.unit==='m'){
+    if(L<=500){o.split=b-3;o.rate=rr+2}else if(L<=1000){o.split=b-1;o.rate=rr}else if(L<=2000){o.split=w.count>1?b+2:b;o.rate=w.count>1?rr-2:rr}
+    else if(L<=5000){o.split=b+6;o.rate=rr-4}else{o.split=b+8;o.rate=rr-6}
+  }else{
+    if(L<=240){o.split=b+1;o.rate=rr}else if(L<=600){o.split=b+6;o.rate=rr-6}else if(L<=1200){o.split=b+10;o.rate=rr-8}else{o.split=b+14;o.rate=rr-10}
+  }
+  o.split=Math.round(o.split*10)/10;o.rate=Math.max(16,Math.min(44,o.rate));
+  o.startRate=w.style==='steady'?o.rate+2:Math.min(46,o.rate+6);o.finishRate=w.style==='steady'?o.rate+2:Math.min(44,o.rate+4);
+  return o;
+}
+$('#from2k').addEventListener('click',()=>{
+  readForm();const s=suggest(cur);
+  if(!s){$('#from2k').textContent='Add your 2k time in settings first';return}
+  $('#wSplit').value=fmt1(s.split);$('#wRate').value=s.rate;$('#wStart').value=s.startRate;$('#wFin').value=s.finishRate;readForm();
+  $('#from2k').textContent='Targets set from your '+fmt1(settings.pb)+' 2k ✓';
+});
+
+/* ---------- PM5 live link (Concept2 PM5 Bluetooth interface) ---------- */
+const UU=n=>'ce06'+n+'-43e5-11e4-916c-0800200c9a66';
+const pm={on:false,t:0,el:0,dist:0,wstate:0,rstate:0,sstate:0,rate:0,pace:0,hr:0,driveLen:0,driveTime:0,recTime:0,peak:0,strokes:0,strokeSeq:0};
+const u24=(d,o)=>d.getUint8(o)|(d.getUint8(o+1)<<8)|(d.getUint8(o+2)<<16);
+const u16=(d,o)=>d.getUint16(o,true);
+function onGen(d){if(d.byteLength<11)return;pm.el=u24(d,0)/100;pm.dist=u24(d,3)/10;pm.wstate=d.getUint8(8);pm.rstate=d.getUint8(9);pm.sstate=d.getUint8(10);pm.t=performance.now()}
+function onAdd(d){if(d.byteLength<11)return;pm.rate=d.getUint8(5);const hr=d.getUint8(6);pm.hr=hr===255?0:hr;pm.pace=u16(d,7)/100;pm.t=performance.now()}
+function onStroke(d){if(d.byteLength<20)return;pm.driveLen=d.getUint8(6)/100;pm.driveTime=d.getUint8(7)/100;pm.recTime=u16(d,8)/100;pm.peak=u16(d,12)/10;pm.strokes=u16(d,18);pm.strokeSeq++;
+  if(run&&run.lv&&run.lv.state==='piece')run.lv.strokes.push({x:run.lv.x,len:pm.driveLen,dt:pm.driveTime,rt:pm.recTime})}
+function pmStatus(msg,on){$('#pmStat').textContent=msg;$('#pmBtn').textContent=on?'PM5 connected ✓':'Connect PM5';$('#pmBtn').classList.toggle('on',!!on)}
+async function connectPM5(){
+  if(!navigator.bluetooth){pmStatus('This browser can\'t use Bluetooth. On iPhone, open the app in the Bluefy browser.',false);return}
+  try{
+    pmStatus('Pick your PM5 from the list…',false);
+    const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'PM5'}],optionalServices:[UU('0030'),UU('0010'),UU('0020')]});
+    dev.addEventListener('gattserverdisconnected',()=>{pm.on=false;pmStatus('PM5 disconnected. Tap to reconnect. The cox will carry on in timed mode.',false)});
+    const gatt=await dev.gatt.connect(),svc=await gatt.getPrimaryService(UU('0030'));
+    try{const c=await svc.getCharacteristic(UU('0034'));await c.writeValue(new Uint8Array([2]))}catch(e){}
+    for(const [id,fn] of [['0031',onGen],['0032',onAdd],['0035',onStroke]]){
+      const c=await svc.getCharacteristic(UU(id));c.addEventListener('characteristicvaluechanged',e=>fn(e.target.value));await c.startNotifications()}
+    pm.on=true;pm.t=performance.now();pmStatus((dev.name||'PM5')+' connected. Live mode: the cox reads your real numbers.',true);
+  }catch(e){pmStatus('Not connected ('+(e&&e.message||e)+'). Timed mode for now.',false)}
+}
+$('#pmBtn').addEventListener('click',connectPM5);
+
+/* ---------- live calls ---------- */
+Object.assign(LIB,{
+slow:["|{pace} on the split. That's {diff} off. Legs, ~dai!~ Bring it back to {split}.","|Split's drifting, {name}. {pace}. I need {split}. Next stroke, push.","e|You're {diff} off target. Not today. ~Spingi!~ Get it back.","f|{pace}? That's a warm up split, {name}. Come on, {split}, now.","|~Sei lento.~ {pace}. Sit up and drive, back to {split}.","c|Still {pace}, {name}. Don't panic, just add a bit more leg each stroke until it reads {split}.","e|Find two seconds, {name}. They're in your legs, not your arms. ~Gambe!~","f|The split's not going to fix itself. Trust me, I've asked it. Legs, {split}."],
+hot:["c|{pace}, that's {diff} under target. Too hot this early. Settle, save it for later.","c|Easy, {name}. {pace} is fast, but there's a long way to go. ~Calma.~ Find {split}.","f|Love the enthusiasm. {pace} is a bit keen. Back it off, we'll need that later."],
+rateHi:["|Rate's {r}, I want {rate}. Slow the slide, ~piano sul carrello.~","|{r} on the rate, too high. Lengthen out, same power, fewer strokes.","f|Rate {r}, you're spinning like a hamster. Long strokes, rate {rate}."],
+rateLo:["|Rate's dropped to {r}. I need {rate}. Quicker hands, ~su il ritmo!~","|{r} on the rate, bring it up to {rate}. Quick catch, keep the pressure.","e|Rate's sagging, {name}. {r}. Lift it, ~dai!~ Back to {rate}.","|Hands away faster, {name}. Rate {rate}, not {r}."],
+shortDrive:["|Your drive's getting short, {name}. Sit up, reach, full length every stroke.","|Strokes are shrinking. ~Lunghi!~ Full slide, full length.","f|Short strokes don't count double. Lengthen out, {name}."],
+rush:["|You're rushing the slide. Take your time coming forward, then hit it.","|~Piano sul carrello.~ Recovery's too quick, the ratio's going. Control the slide."],
+onPace:["c|{pace}. Right on target. That's exactly it, {name}.","|Split {pace}, rate {r}. Perfect. ~Così!~ Keep it there.","f|{pace} and rate {r}. Textbook. I'd frame it.","e|On the money, {name}. {pace}. Hold it like that all the way."],
+fastGood:["e|{pace}! That's {diff} under target and it looks strong. ~Bravo,~ hold it if you can.","f|{pace}? Who are you and what have you done with {name}? Keep going."],
+ghostUp:["e|You're {gm} metres up on your best, {name}! Keep the gap growing.","f|You're beating your old self by {gm} metres. He's not happy about it. ~Dai!~","|{gm} metres up on your best. ~Bravo,~ stay there."],
+ghostDown:["|Your best was {gm} metres ahead right now. Go and get him, ~spingi!~","e|{gm} metres down on your best. Not finished yet. Chase him down, {name}.","f|Your past self is {gm} metres ahead and he's being smug about it. Catch him."],
+wait:["|Come on {name}, first stroke! I'm waiting.","|~Dai,~ take the first stroke and we go."]
+});
+for(const k of ['slow','hot','rateHi','rateLo','shortDrive','rush','onPace','fastGood','ghostUp','ghostDown','wait'])POOL[k]=LIB[k].map((s,i)=>{const p=s.indexOf('|');const t=s.slice(p+1);const n=t.split('~').length;
+  return{k:k+i,tags:s.slice(0,p),text:t,lang:n===1?'en':(n===3&&t.trim().startsWith('~')&&t.trim().endsWith('~'))?'it':'mix'}});
+const secs=x=>{x=Math.round(Math.abs(x));return x+(x===1?' second':' seconds')};
+
+/* ---------- log, ghost ---------- */
+let log=store.get('cox.log',[]);
+const wkey=w=>[w.style,w.unit,w.count,w.len].join('-');
+function ghostFor(w){
+  const prev=log.filter(s=>s.key===wkey(w)&&s.live&&s.pieces.length===w.count);
+  if(!prev.length)return null;
+  const score=s=>w.unit==='m'?s.pieces.reduce((a,p)=>a+p.time,0):-s.pieces.reduce((a,p)=>a+p.dist,0);
+  return prev.reduce((a,b)=>score(b)<score(a)?b:a);
+}
+function ghostDist(g,i,e){const s=g&&g.pieces[i]&&g.pieces[i].samples;if(!s||!s.length)return null;
+  if(e<=s[0][0])return s[0][1]*e/Math.max(s[0][0],1);
+  for(let k=1;k<s.length;k++)if(s[k][0]>=e){const [e0,d0]=s[k-1],[e1,d1]=s[k];return d0+(d1-d0)*(e-e0)/Math.max(e1-e0,.01)}
+  return s[s.length-1][1];}
+function renderHist(){
+  $('#histSec').classList.toggle('hide',!log.length);
+  $('#hist').innerHTML=log.slice(0,12).map(s=>{const d=new Date(s.at);const P=s.pieces;
+    const tot=P.length?(s.w.unit==='m'?fmt1(P.reduce((a,p)=>a+p.time,0)):Math.round(P.reduce((a,p)=>a+p.dist,0))+'m'):'';
+    const avg=P.length?fmt1(P.reduce((a,p)=>a+p.time,0)/P.reduce((a,p)=>a+p.dist,0)*500):'';
+    return `<div class="hrow"><div><b>${esc(s.w.name)}</b><br><span>${esc(d.toLocaleDateString(undefined,{day:'numeric',month:'short'}))}${s.live?'':' · timed'}</span></div><div style="text-align:right">${esc(tot)}<br><span>${avg?esc(avg)+' /500m':''}</span></div></div>`}).join('');
+}
+
+/* ---------- live clock: the PM5 drives the cox's timeline ---------- */
+function liveClock(){
+  const L=run.lv,w=run.w,D=run.D,nowp=performance.now(),wall=(nowp-run.t0)/1000;let p=run.pieces[L.i];
+  if(L.state==='pre'){if(wall<p.go)return wall;L.state='wait';L.waitAt=nowp;L.waitD=pm.dist;L.waitS=pm.strokeSeq;L.nag=false}
+  if(L.state==='wait'){
+    if(pm.dist<L.waitD-1)L.waitD=pm.dist;
+    const moved=pm.on&&(pm.dist>L.waitD+2||pm.strokeSeq>L.waitS||pm.sstate===2),fresh=pm.on&&nowp-pm.t<3000;
+    if(moved||!fresh&&nowp-L.waitAt>1500){L.state='piece';L.base={d:fresh?pm.dist:0,e:fresh?pm.el:0};L.last={d:pm.dist,e:pm.el};L.x=0;L.d=0;L.e=0;L.wallAt=nowp;L.samples=[[0,0]];L.rates=[];L.strokes=[];L.nextSample=1;L.lastReact=nowp;L.lastGhost=nowp}
+    else{if(!L.nag&&nowp-L.waitAt>7000&&curPri===0){L.nag=true;speak(fill(pick('wait'),{}),2,false)}return p.go}
+  }
+  if(L.state==='piece'){
+    let x=L.x;
+    if(pm.on&&nowp-pm.t<3000){
+      if(pm.dist+5<L.last.d)L.base.d=0;if(pm.el+1<L.last.e)L.base.e=0;L.last={d:pm.dist,e:pm.el};
+      const d=Math.max(0,pm.dist-L.base.d),e=Math.max(0,pm.el-L.base.e);
+      x=Math.max(L.x,w.unit==='m'?d/500*w.split:e);L.d=d;L.e=e;
+    }else{const dt=(nowp-L.wallAt)/1000;x=L.x+dt;L.e+=dt;L.d=w.unit==='m'?x/w.split*500:L.d+dt/w.split*500}
+    L.wallAt=nowp;L.x=x;
+    if(L.e>=L.nextSample){L.samples.push([Math.round(L.e*10)/10,Math.round(L.d*10)/10]);if(pm.rate)L.rates.push(pm.rate);L.nextSample=L.e+1}
+    if(x>=D){finishPiece();L.state='rest';L.restAt=nowp;return p.end}
+    return p.go+x;
+  }
+  const t=p.end+(nowp-L.restAt)/1000;
+  if(L.i<run.pieces.length-1&&t>=run.pieces[L.i+1].go){L.i++;L.state='wait';L.waitAt=nowp;L.waitD=pm.dist;L.waitS=pm.strokeSeq;L.nag=false;return run.pieces[L.i].go}
+  return t;
+}
+function finishPiece(){
+  const L=run.lv,w=run.w,s=L.samples;let time=L.e,dist=L.d;
+  if(w.unit==='m'){dist=w.len;for(let k=1;k<s.length;k++)if(s[k][1]>=w.len){const [e0,d0]=s[k-1],[e1,d1]=s[k];time=e0+(e1-e0)*(w.len-d0)/Math.max(d1-d0,.01);break}}
+  else{time=w.len}
+  const at=dd=>{for(let k=1;k<s.length;k++)if(s[k][1]>=dd){const [e0,d0]=s[k-1],[e1,d1]=s[k];return e0+(e1-e0)*(dd-d0)/Math.max(d1-d0,.01)}return time};
+  const splits=[];
+  if(w.unit==='m'){const step=w.len>=4000?1000:w.len>=1000?500:w.len/2;let prev=0;for(let m=step;m<=w.len+.1;m+=step){const tt=at(m);splits.push((tt-prev)/step*500);prev=tt}}
+  else{const q=w.len/4;let pd=0;for(let k=1;k<=4;k++){const e=q*k;let dd=pd;for(let j=1;j<s.length;j++)if(s[j][0]>=e){const [e0,d0]=s[j-1],[e1,d1]=s[j];dd=d0+(d1-d0)*(e-e0)/Math.max(e1-e0,.01);break}else dd=s[j][1];splits.push(q/Math.max(dd-pd,1)*500);pd=dd}}
+  const rate=L.rates.length?L.rates.reduce((a,b)=>a+b,0)/L.rates.length:0;
+  const thin=s.filter((_,k)=>k%2===0||k===s.length-1);
+  const res={time,dist,pace:time/Math.max(dist,1)*500,rate,splits,samples:thin};
+  run.results.push(res);
+  const last=L.i===run.pieces.length-1,p=run.pieces[L.i];
+  const line=pieceLine(res,L.i);
+  insertEv({t:p.end+(last?8:6),pri:2,text:line});
+  if(last){const db=debriefLine();insertEv({t:p.end+8+line.split(' ').length*.5+2,pri:2,text:db});run.total=p.end+8+(line+db).split(' ').length*.52+6;saveSession(true)}
+}
+function insertEv(e){const a=run.ev;let i=a.length;while(i>0&&a[i-1].t>e.t)i--;a.splice(i,0,e);if(i<run.idx)run.idx=i}
+function pieceLine(r,i){
+  const w=run.w,d=r.pace-w.split,n=w.count>1?'Piece '+(i+1)+': ':'';
+  const sp=r.splits.length>1?r.splits:null;
+  let fade='';if(sp&&sp.length>=3){const mx=Math.max(...sp),mn=Math.min(...sp),hf=sp.length>>1,a1=sp.slice(0,hf).reduce((a,b)=>a+b,0)/hf,a2=sp.slice(hf).reduce((a,b)=>a+b,0)/(sp.length-hf);
+    fade=mx-mn<=2?' Super consistent, all within two seconds.':a2<a1-1?' Negative split, faster in the second half. ~Perfetto.~':a2>a1+1.5?' The second half was '+secs(a2-a1)+' slower than the first. Hold more back early.':' Splits ranged '+secs(mx-mn)+', work on keeping them tighter.'}
+  const g=run.ghost&&run.ghost.pieces[i];let gl='';
+  if(g){const dd=w.unit==='m'?g.time-r.time:(r.dist-g.dist);gl=dd>0.4?(w.unit==='m'?' That\'s '+secs(dd)+' faster than your best!':' That\'s '+Math.round(dd)+' metres more than your best!'):''}
+  return n+'average '+sayNum(r.pace)+(r.rate?', rate '+Math.round(r.rate):'')+'. '+(Math.abs(d)<1?'Right on target.':d<0?secs(d)+' under target. ~Bravo!~':secs(d)+' off target.')+fade+gl;
+}
+function debriefLine(){
+  const w=run.w,R=run.results;if(!R.length)return'';
+  const avg=R.reduce((a,r)=>a+r.time,0)/R.reduce((a,r)=>a+r.dist,0)*500;let s='';
+  if(R.length>1){const f=R[0].pace,l=R[R.length-1].pace;s+='Overall '+sayNum(avg)+'. '+(l<f-.5?'You got faster through the set. That\'s how to do intervals.':l>f+2?'You faded through the set, '+secs(l-f)+' from first to last. Start the first one a bit easier next time.':'Even across the set. Good discipline.')+' '}
+  const sp=R[0].splits;if(R.length===1&&sp.length>=3&&sp[0]<avg-2.5&&sp[sp.length-1]>avg)s+='You went out too hot. Next time hold the first part closer to '+sayNum(avg)+' and save it for the finish. ';
+  if(avg<w.split-1.5)s+='You beat the target, so raise it next time, {name}.';else if(avg>w.split+2)s+='Off target today. That\'s fine, log it and come back sharper.';else s+='~Bravo, {name}.~ Solid work.';
+  return fill(s,{});
+}
+function saveSession(live){
+  if(run.saved)return;run.saved=true;
+  log.unshift({at:Date.now(),key:wkey(run.w),w:run.w,live,pieces:run.results||[]});log=log.slice(0,80);store.set('cox.log',log);renderHist();
+}
+function react(L){
+  const w=run.w,nowp=performance.now();if(!pm.on||nowp-pm.t>3000||L.x<Math.min(run.settleAt+12,run.D*.3))return;
+  const f=L.x/run.D;
+  // ghost
+  if(run.ghost&&nowp-L.lastGhost>50000&&f<.97){const gd=ghostDist(run.ghost,L.i,L.e);if(gd!=null){const gm=Math.round(L.d-gd);if(Math.abs(gm)>=3){L.lastGhost=nowp;L.lastReact=nowp;return speak(fill(pick(gm>0?'ghostUp':'ghostDown'),{gm:Math.abs(gm)}),2,false)}}}
+  if(nowp-L.lastReact<(f>.8?12000:18000))return;
+  const v={pace:sayNum(pm.pace),split:sayNum(w.split),rate:w.style==='steady'?w.rate:f>.85?w.finishRate:w.rate,r:pm.rate},d=pm.pace-w.split;v.diff=secs(d);
+  let c=null;
+  const tr=v.rate;
+  if(pm.pace>0&&d>=2)c='slow';
+  else if(pm.pace>0&&d<=-3&&f<.4&&w.style!=='steady')c='hot';
+  else if(pm.rate&&pm.rate>=tr+3)c='rateHi';
+  else if(pm.rate&&pm.rate<=tr-2&&w.style!=='steady')c='rateLo';
+  else if(pm.rate&&w.style==='steady'&&pm.rate>=tr+2)c='rateHi';
+  else{
+    const S=L.strokes,base=S.filter(s=>s.x>run.settleAt&&s.x<run.settleAt+45).map(s=>s.len).sort((a,b)=>a-b),recent=S.slice(-6);
+    if(base.length>=8&&recent.length>=6){const med=base[base.length>>1],rl=recent.reduce((a,s)=>a+s.len,0)/recent.length,ratio=recent.reduce((a,s)=>a+s.rt/Math.max(s.dt,.1),0)/recent.length;
+      if(rl<med*.93)c='shortDrive';else if(ratio<1.35&&pm.rate<30)c='rush'}
+    if(!c&&Math.abs(d)<1.2&&Math.random()<.5)c='onPace';
+    if(!c&&d<=-2&&f>=.4)c='fastGood';
+  }
+  if(!c)return;
+  if(c===L.lastC&&nowp-L.lastReact<(f>.8?24000:38000))return;
+  L.lastC=c;L.lastReact=nowp;speak(fill(pick(c),v),2,false);
+}
+function showDebrief(){
+  const w=run.w,R=run.results;$('#dTitle').textContent=w.name;
+  const tot=R.reduce((a,r)=>a+r.time,0),dist=R.reduce((a,r)=>a+r.dist,0),avg=tot/dist*500;
+  let h=`<div class="res"><small>${w.unit==='m'?'Time':'Distance'}</small><b>${w.unit==='m'?fmt1(tot):Math.round(dist)+'m'}</b><div>${fmt1(avg)} /500m · target ${fmt1(w.split)}${R.some(r=>r.rate)?' · r'+Math.round(R.reduce((a,r)=>a+r.rate,0)/R.length):''}</div></div>`;
+  h+=`<div class="scroll"><table><thead><tr><th>Piece</th><th>${w.unit==='m'?'Time':'Metres'}</th><th>Split</th><th>Rate</th><th>Splits</th></tr></thead><tbody>`+
+    R.map((r,i)=>`<tr><td>${i+1}</td><td>${w.unit==='m'?fmt1(r.time):Math.round(r.dist)}</td><td>${fmt1(r.pace)}</td><td>${r.rate?Math.round(r.rate):'–'}</td><td>${r.splits.map(fmt1).join(' · ')}</td></tr>`).join('')+'</tbody></table></div>';
+  const db=debriefLine().replace(/~/g,'');h+=`<p class="verdict">${R.map((r,i)=>esc(pieceLine(r,i).replace(/~/g,''))).join('<br>')}</p><p class="verdict">${esc(db)}</p>`;
+  $('#dBody').innerHTML=h;show('debrief');
+}
+
+/* ---------- hero: an eight from above, seat two lit ---------- */
+const boat=$('#boat');
+function drawBoat(){
+  const W=boat.clientWidth||400,H=boat.clientHeight||190,cy=H*.66,L=Math.min(W*.9,720),x0=W-L-W*.04;
+  let s=`<defs><linearGradient id="wt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c1a24"/><stop offset="1" stop-color="#16323f"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#wt)"/>`;
+  for(let i=0;i<W;i+=22)s+=`<circle cx="${i+8}" cy="${H*.95}" r="3" fill="#ff5a1f" opacity=".55"/><circle cx="${i+8}" cy="${H*.4}" r="2.4" fill="#eef3f5" opacity=".25"/>`;
+  s+=`<path d="M${x0} ${cy} Q${x0+L*.5} ${cy-9} ${x0+L} ${cy} Q${x0+L*.5} ${cy+9} ${x0} ${cy}Z" fill="#e8eef0"/><path d="M${x0} ${cy} Q${x0+L*.5} ${cy+9} ${x0+L} ${cy}" fill="none" stroke="#9fb3bd" stroke-width="2"/>`;
+  for(let k=0;k<8;k++){const x=x0+L*(.2+k*.085),up=k%2,two=k===6,c=two?'#ff5a1f':'#cfd9dd',dy=up?-1:1,ex=x-L*.05,ey=cy+dy*H*.42;
+    s+=`<line x1="${x}" y1="${cy}" x2="${ex}" y2="${ey}" stroke="${c}" stroke-width="${two?3:2}" stroke-linecap="round"/><path d="M${ex} ${ey} l-${L*.03} ${dy*6} l${L*.012} ${dy*-14}Z" fill="${c}"/><circle cx="${x+4}" cy="${cy}" r="${two?6:4.5}" fill="${two?'#ff5a1f':'#24404f'}"/>`}
+  s+=`<circle cx="${x0+L*.9}" cy="${cy}" r="4.5" fill="#c3d0a8"/>`;
+  boat.innerHTML=s;
+}
+const ro=new ResizeObserver(drawBoat);ro.observe(boat);
+
+if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
+renderHome();renderHist();
+}
+</script>
+</body>
+</html>
